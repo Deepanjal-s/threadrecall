@@ -1,0 +1,27 @@
+# C13 LongMemEval_s retrieval
+
+The run used the first 60 questions in `longmemeval_s_cleaned.json` and memory-recall-bench's strict replay and token estimates. Any-evidence recall requires one labeled message. All-evidence recall requires one labeled message from each evidence session. Fixed and broken count baseline misses recovered and baseline hits lost, respectively, on the same questions at the same budget.
+
+| Budget | Arm | Any-evidence recall | All-evidence recall | Mean messages | Mean tokens | Any fixed / broken | All fixed / broken |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4,000 | recent+bm25 | 95.0% | 95.0% | 16.55 | 3881.30 | — | — |
+| 4,000 | leanmem k=3 | 91.7% | 91.7% | 4.90 | 1441.88 | 0 / 2 | 0 / 2 |
+| 4,000 | leanmem k=5 | 93.3% | 93.3% | 8.02 | 2266.63 | 0 / 1 | 0 / 1 |
+| 4,000 | leanmem k=10 | 95.0% | 95.0% | 13.45 | 3644.03 | 0 / 0 | 0 / 0 |
+| 4,000 | leanmem all-that-fits | 95.0% | 95.0% | 16.97 | 3984.52 | 0 / 0 | 0 / 0 |
+| 8,000 | recent+bm25 | 98.3% | 98.3% | 30.73 | 7794.87 | — | — |
+| 8,000 | leanmem k=3 | 91.7% | 91.7% | 4.90 | 1441.88 | 0 / 4 | 0 / 4 |
+| 8,000 | leanmem k=5 | 93.3% | 93.3% | 8.05 | 2270.65 | 0 / 3 | 0 / 3 |
+| 8,000 | leanmem k=10 | 96.7% | 96.7% | 16.60 | 4646.13 | 0 / 1 | 0 / 1 |
+| 8,000 | leanmem all-that-fits | 98.3% | 98.3% | 32.52 | 7980.12 | 0 / 0 | 0 / 0 |
+
+This 60-question slice measures retrieval recall only. It does not measure answer accuracy. Leanmem used BM25 with `NoopReranker` and zero role boost. Finite `k` caps ranked hits before reply pairing and deduplication. All-that-fits considers every positive BM25 hit and skips exchanges that exceed the remaining budget. The reference uses the bench's default recent window and reply pairing.
+
+Run from the leanmem root with the sibling bench checkout. This run used leanmem `4a4ffe8` and memory-recall-bench `0972911`.
+
+```powershell
+$env:PYTHONPATH = '.;src;../memory-recall-bench/src'
+python -B eval/run_bench.py
+```
+
+The script prints the table and writes per-question results and aggregates to [results_60q.json](results_60q.json).
