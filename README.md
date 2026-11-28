@@ -89,3 +89,6 @@ finally:
 - A keyword first pass can miss paraphrases, and a five-exchange cap can omit evidence for questions spanning multiple sessions.
 - The core caches its in-process BM25 index and rebuilds it after the database changes. Applications with hard token ceilings should apply their own token budget.
 
+
+Known limit: do not run an older (v0, unreleased) copy of leanmem against the same database file as this
+version; its writes would get no turn index and could pair the wrong reply.

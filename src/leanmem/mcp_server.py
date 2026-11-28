@@ -22,7 +22,7 @@ def create_server(path: str | Path, reranker: Reranker | None = None):
     @server.tool()
     def recall(query: str, k: int | None = None, margin: float | None = None) -> str:
         """Retrieve dated conversation excerpts using an optional score margin."""
-        if k < 1:
+        if k is not None and k < 1:
             raise ValueError("k must be >= 1")
         return memory.context(query, k=k, margin=margin)
 
