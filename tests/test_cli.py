@@ -27,7 +27,7 @@ def test_cli_recall_margin(tmp_path, monkeypatch, capsys):
         def score(self, query, documents, keyword_scores):
             return [5.0 if "herbs" in document else 0.0 for document in documents]
 
-    monkeypatch.setattr(cli, "CrossEncoderReranker", Reranker)
+    monkeypatch.setattr(cli, "make_reranker", lambda backend: Reranker())
     base = ["--db", str(tmp_path / "history.sqlite3")]
     cli.main([*base, "add", "s1", "user", "pantry herbs"])
     cli.main([*base, "add", "s2", "user", "pantry spices"])

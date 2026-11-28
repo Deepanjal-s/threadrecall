@@ -4,14 +4,14 @@ import sqlite3
 from contextlib import closing
 
 from .memory import Memory
-from .rerank import CrossEncoderReranker
+from .rerank import NoopReranker, make_reranker
 from .store import ROLES
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="leanmem")
     parser.add_argument("--db", default="leanmem.sqlite3", help="SQLite database path")
-    parser.add_argument("--rerank", action="store_true", help="use the MiniLM cross-encoder")
+    parser.add_argument("--rerank", action="store_true", help="use the MiniLM cross-encoder (ONNX if installed, else sentence-transformers)")
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", help="store a message")
     add.add_argument("session_id")
@@ -28,7 +28,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "recall" and args.k is not None and args.k < 1:
         recall.error("k must be >= 1")
 
-    reranker = CrossEncoderReranker() if args.rerank else None
+    reranker = make_reranker("auto") if args.rerank else None
+    if isinstance(reranker, NoopReranker):
+        parser.error("--rerank needs leanmem[onnx] or leanmem[rerank]")
     try:
         if args.command == "serve":
             from .mcp_server import serve

@@ -92,3 +92,8 @@ finally:
 
 Known limit: do not run an older (v0, unreleased) copy of leanmem against the same database file as this
 version; its writes would get no turn index and could pair the wrong reply.
+
+## Verified on a laptop (2026-11-29)
+Intel i5/i7-class CPU (family 6 model 142, 8 threads), ONNX MiniLM re-ranker: scoring 30 candidates takes a median
+162 ms (p90 169 ms, `scripts/bench_rerank.py`). `scripts/mcp_e2e.py --rerank` runs a real MCP client against
+`leanmem serve`. If the first model download hangs, set `HF_HUB_DISABLE_XET=1`.

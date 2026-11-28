@@ -35,4 +35,8 @@ def create_server(path: str | Path, reranker: Reranker | None = None):
 
 
 def serve(path: str | Path, reranker: Reranker | None = None) -> None:
+    if reranker is not None:
+        # Load the model before stdio starts: loading native libraries during a request hung the
+        # first recall on Windows (seen with onnxruntime, 2026-11-29).
+        reranker.score("warmup", ["warmup"], [0.0])
     create_server(path, reranker).run(transport="stdio")
