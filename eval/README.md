@@ -25,3 +25,19 @@ python -B eval/run_bench.py
 ```
 
 The script prints the table and writes per-question results and aggregates to [results_60q.json](results_60q.json).
+
+## Full run with the re-ranker (2026-11-29): all 479 LongMemEval_s evidence questions, 8k budget
+
+Kaggle CPU, `cross-encoder/ms-marco-MiniLM-L-6-v2` (kernel built by lab `kaggle/leanmem-eval/`).
+
+| Arm | Any-evidence recall | All-evidence recall | Mean messages | Mean tokens | All fixed/broken vs k=5 |
+|---|---:|---:|---:|---:|---:|
+| k=5 exchanges | 92.3% | 77.9% | 10.0 | 2,867 | |
+| k=10 | 94.2% | 83.5% | 19.9 | 5,783 | 27/0 |
+| margin 6 (cap 20) | 92.5% | 73.9% | 8.4 | 2,381 | 14/33 |
+| k=5, BM25 only | 84.1% | 66.6% | 10.0 | 2,810 | 11/65 |
+
+- The re-ranker is worth about 11 points of all-evidence recall at k=5.
+- The score margin uses fewer messages than k=5 and keeps less of the evidence. In the benchmark experiment
+  the cut answered better despite similar recall loss; answer accuracy has not been measured for leanmem itself.
+- k here counts exchanges, so k=5 is about 10 messages (the benchmark's "top 5 hits" averaged 8.3).
