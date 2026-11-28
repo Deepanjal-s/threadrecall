@@ -32,6 +32,10 @@ with closing(Memory("chat.sqlite3", reranker=CrossEncoderReranker())) as memory:
     prompt_context = memory.context("What is my dog's name?")
 ```
 
+For CPU-only ONNX scoring, install `python -m pip install -e ".[onnx]"` and pass `leanmem.rerank.make_reranker("auto")` as the `Memory` reranker. The factory prefers ONNX, then sentence-transformers, then BM25.
+ONNX fetches the MiniLM export and tokenizer on first use. For local files, pass `leanmem.rerank_onnx.OnnxCrossEncoderReranker(model_path=...)` an ONNX file beside `tokenizer.json` or an export directory.
+Run `python scripts/bench_rerank.py --model PATH` to time a local export, or omit `--model` to use a cached export.
+
 Each recall hit has a `message` and a final `score`. Use `context()` to include reply partners and date headers. The default `NoopReranker` uses BM25 scores and the same role prior.
 
 ## MCP over stdio

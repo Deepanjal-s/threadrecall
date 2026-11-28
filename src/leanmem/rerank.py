@@ -43,3 +43,18 @@ class CrossEncoderReranker:
         )
         return [float(score) for score in predictions]
 
+
+def make_reranker(backend: str = "auto") -> Reranker:
+    from importlib.util import find_spec
+
+    if backend == "onnx" or (backend == "auto" and all(
+        find_spec(package) for package in ("onnxruntime", "tokenizers", "huggingface_hub")
+    )):
+        from .rerank_onnx import OnnxCrossEncoderReranker
+
+        return OnnxCrossEncoderReranker()
+    if backend == "sentence-transformers" or (backend == "auto" and find_spec("sentence_transformers")):
+        return CrossEncoderReranker()
+    if backend in ("auto", "noop"):
+        return NoopReranker()
+    raise ValueError(f"Unknown reranker backend: {backend!r}")
