@@ -1,0 +1,44 @@
+"""Command-line access to leanmem."""
+import argparse
+from contextlib import closing
+
+from .memory import Memory
+from .rerank import CrossEncoderReranker
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="leanmem")
+    parser.add_argument("--db", default="leanmem.sqlite3", help="SQLite database path")
+    parser.add_argument("--rerank", action="store_true", help="use the MiniLM cross-encoder")
+    commands = parser.add_subparsers(dest="command", required=True)
+    add = commands.add_parser("add", help="store a message")
+    add.add_argument("session_id")
+    add.add_argument("role", choices=["user", "assistant", "system", "tool"])
+    add.add_argument("content")
+    add.add_argument("--created-at", help="ISO 8601 date or timestamp")
+    recall = commands.add_parser("recall", help="render relevant exchanges")
+    recall.add_argument("query")
+    recall.add_argument("-k", type=int, default=5)
+    commands.add_parser("serve", help="start an MCP server over stdio")
+    args = parser.parse_args(argv)
+
+    reranker = CrossEncoderReranker() if args.rerank else None
+    try:
+        if args.command == "serve":
+            from .mcp_server import serve
+
+            serve(args.db, reranker)
+            return 0
+        with closing(Memory(args.db, reranker)) as memory:
+            if args.command == "add":
+                print(memory.remember(args.session_id, args.role, args.content, args.created_at))
+            else:
+                print(memory.context(args.query, k=args.k))
+    except (ValueError, RuntimeError) as exc:
+        parser.exit(1, f"leanmem: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
