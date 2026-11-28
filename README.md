@@ -2,7 +2,7 @@
 
 leanmem is a precision-first long-term memory layer for small and local LLMs. It stores chat messages in SQLite and supplies a short, dated excerpt to your model. Keep the live conversation in your application prompt alongside the retrieved excerpt.
 
-BM25 retrieves up to 30 keyword matches. The optional MiniLM-L-6 cross-encoder re-scores them, then user turns receive a +3 prior unless the query asks what the assistant said or recommended. By default, leanmem keeps the best five hits, includes their adjacent user/assistant reply partners from the same session, deduplicates, and renders the messages chronologically.
+BM25 retrieves up to 30 keyword matches. The optional MiniLM-L-6 cross-encoder re-scores them. Logit-scoring rerankers give user turns a +3 prior unless the query refers to the assistant's earlier output. Recall selects up to five distinct exchanges by default. An exchange includes the best matching message and its adjacent user or assistant partner in the same session, when present.
 
 On 479 LongMemEval questions, the benchmark's top-five configuration reached **66.2% judged answer accuracy** versus **62.0%** for filling the matched 8k budget with the full ranking. Both arms used the same ranking and kept reply partners. The benchmark implementation used ai-chat-memory keyword search. [Precision-limited packing results](https://github.com/Deepanjal-s/memory-recall-bench/blob/main/results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu)
 
@@ -15,7 +15,7 @@ leanmem --db chat.sqlite3 add s1 assistant "I'll remember Pepper." --created-at 
 leanmem --db chat.sqlite3 recall "What is my dog's name?"
 ```
 
-The core uses the standard library. Install the optional model extra to enable learned scoring. The first scored query loads the model and downloads weights if they are missing from the local cache. [MiniLM model card](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2)
+These commands install from a local checkout using the Hatchling build backend. The wheel contains the leanmem package and CLI. The benchmark adapter and evaluation scripts run from the checkout. The installed core has no third-party runtime dependencies. Install the optional model extra to enable learned scoring. The first scored query loads the model and downloads weights if they are missing from the local cache. [MiniLM model card](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2)
 
 ```sh
 python -m pip install -e ".[rerank]"
@@ -36,7 +36,17 @@ For CPU-only ONNX scoring, install `python -m pip install -e ".[onnx]"` and pass
 ONNX fetches the MiniLM export and tokenizer on first use. For local files, pass `leanmem.rerank_onnx.OnnxCrossEncoderReranker(model_path=...)` an ONNX file beside `tokenizer.json` or an export directory.
 Run `python scripts/bench_rerank.py --model PATH` to time a local export, or omit `--model` to use a cached export.
 
-Each recall hit has a `message` and a final `score`. Use `context()` to include reply partners and date headers. The default `NoopReranker` uses BM25 scores and the same role prior.
+Each recall hit has a `message` and a final `score`. Use `exchanges()` to include reply partners or `context()` to render them as dated text. The default `NoopReranker` uses BM25 scores.
+
+With a logit-scoring reranker, `recall()`, `exchanges()`, and `context()` default to a six-point window below the best final score (logit plus any user prior). When there are matches, they keep at least the best exchange and at most `k` distinct exchanges (default 20 with a margin, matching the tested setup; 5 without one), including ties at the cutoff if space permits. Pass `margin=4.0` to set a query-specific window in the active scorer's units, or set `Memory(..., default_margin=None)` for fixed-`k` selection. Keyword-only recall defaults to fixed-`k` selection.
+
+On LongMemEval_s with one 4B reader (Qwen3-4B-Instruct-2507), the separate benchmark experiment's six-point window with a 20-hit cap reached **68.3% judged answer accuracy** versus **66.2%** for fixed top five. The paired result against top five was inconclusive (35 wins, 25 losses, p=0.25). Against full 8k context, it had 61 wins and 31 losses (p=0.002). [Benchmark adaptive cut](https://github.com/Deepanjal-s/memory-recall-bench/blob/92f110b/results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu)
+
+```sh
+leanmem --db chat.sqlite3 --rerank recall "What is my dog's name?" -k 20 --margin 6
+```
+
+Dates and timestamps use ISO 8601. Leanmem treats naive timestamps and date-only values as UTC and converts offset-aware timestamps to UTC. Each context line includes its message's UTC date and session ID. Reply pairing follows insertion order within a session. Deleting a message leaves a gap. When upgrading an older database, a missing message ID may conservatively leave a gap in multiple sessions.
 
 ## MCP over stdio
 
@@ -53,11 +63,11 @@ Install `python -m pip install -e ".[mcp,rerank]"` in your environment. Add this
 }
 ```
 
-The server exposes `remember`, `recall`, and `forget`. For a keyword-only server, install `.[mcp]` and omit `--rerank` from the arguments.
+The server exposes `remember`, `recall`, and `forget` and keeps one shared memory instance for the server lifetime. Use `--db :memory:` for an ephemeral session. The `recall` tool accepts optional `k` and `margin` arguments. For a keyword-only server, install `.[mcp]` and omit `--rerank` from the arguments.
 
 ## Run with memory-recall-bench
 
-With both projects importable, run from the leanmem repository root. The adapter defaults to MiniLM and uses the benchmark's token counts to fit whole exchanges from the top five. It returns original benchmark message IDs in conversation order.
+With both projects importable, run from the leanmem repository root. The adapter defaults to MiniLM and uses the benchmark's token counts to fit whole exchanges from up to five distinct exchanges. It returns original benchmark message IDs in conversation order.
 
 ```python
 from integrations.mrb_adapter import LeanmemAdapter
@@ -76,6 +86,6 @@ finally:
 ## Honest limits
 
 - The reported accuracy comparison used one 4B reader, Qwen3-4B-Instruct-2507, on LongMemEval. The same model judged answers. The result comes from the benchmark experiment.
-- A keyword first pass can miss paraphrases, and a five-hit cap can omit evidence for questions spanning multiple sessions.
-- The core builds a BM25 index from SQLite on each query. Its hit cap limits message counts, so applications with hard token ceilings should apply their own token budget.
+- A keyword first pass can miss paraphrases, and a five-exchange cap can omit evidence for questions spanning multiple sessions.
+- The core caches its in-process BM25 index and rebuilds it after the database changes. Applications with hard token ceilings should apply their own token budget.
 

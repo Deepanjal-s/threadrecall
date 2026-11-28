@@ -1,9 +1,11 @@
 """Command-line access to leanmem."""
 import argparse
+import sqlite3
 from contextlib import closing
 
 from .memory import Memory
 from .rerank import CrossEncoderReranker
+from .store import ROLES
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -13,14 +15,18 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", help="store a message")
     add.add_argument("session_id")
-    add.add_argument("role", choices=["user", "assistant", "system", "tool"])
+    add.add_argument("role", choices=ROLES)
     add.add_argument("content")
     add.add_argument("--created-at", help="ISO 8601 date or timestamp")
     recall = commands.add_parser("recall", help="render relevant exchanges")
     recall.add_argument("query")
-    recall.add_argument("-k", type=int, default=5)
+    recall.add_argument("-k", type=int, help="max hits (default: 20 with a score margin, else 5)")
+    recall.add_argument("--margin", type=float, help="score window below the best hit")
     commands.add_parser("serve", help="start an MCP server over stdio")
     args = parser.parse_args(argv)
+
+    if args.command == "recall" and args.k is not None and args.k < 1:
+        recall.error("k must be >= 1")
 
     reranker = CrossEncoderReranker() if args.rerank else None
     try:
@@ -33,8 +39,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.command == "add":
                 print(memory.remember(args.session_id, args.role, args.content, args.created_at))
             else:
-                print(memory.context(args.query, k=args.k))
-    except (ValueError, RuntimeError) as exc:
+                print(memory.context(args.query, k=args.k, margin=args.margin))
+    except (ValueError, RuntimeError, sqlite3.OperationalError) as exc:
         parser.exit(1, f"leanmem: {exc}\n")
     return 0
 

@@ -1,5 +1,10 @@
+import sqlite3
 import subprocess
 import sys
+
+import pytest
+
+from leanmem import cli
 
 
 def test_cli_persists_and_recalls(tmp_path):
@@ -12,5 +17,44 @@ def test_cli_persists_and_recalls(tmp_path):
     recalled = subprocess.run(
         [*base, "recall", "badminton"], check=True, capture_output=True, text=True,
     )
-    assert recalled.stdout.splitlines() == ["[2025-01-01 | s1]", "user: I play badminton."]
+    assert recalled.stdout.splitlines() == ["[2025-01-01 | s1] user: I play badminton."]
 
+
+def test_cli_recall_margin(tmp_path, monkeypatch, capsys):
+    class Reranker:
+        logit_scale = True
+
+        def score(self, query, documents, keyword_scores):
+            return [5.0 if "herbs" in document else 0.0 for document in documents]
+
+    monkeypatch.setattr(cli, "CrossEncoderReranker", Reranker)
+    base = ["--db", str(tmp_path / "history.sqlite3")]
+    cli.main([*base, "add", "s1", "user", "pantry herbs"])
+    cli.main([*base, "add", "s2", "user", "pantry spices"])
+    capsys.readouterr()
+
+    assert cli.main([*base, "--rerank", "recall", "pantry"]) == 0
+    assert "pantry spices" in capsys.readouterr().out
+    assert cli.main([*base, "--rerank", "recall", "pantry", "--margin", "0.5"]) == 0
+    output = capsys.readouterr().out
+    assert "pantry herbs" in output
+    assert "pantry spices" not in output
+
+
+
+def test_cli_rejects_nonpositive_k(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["recall", "query", "-k", "0"])
+    assert exc.value.code == 2
+    assert "k must be >= 1" in capsys.readouterr().err
+
+
+def test_cli_reports_sqlite_operational_errors(monkeypatch, capsys):
+    def locked(*args):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(cli, "Memory", locked)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["recall", "query"])
+    assert exc.value.code == 1
+    assert capsys.readouterr().err == "leanmem: database is locked\n"

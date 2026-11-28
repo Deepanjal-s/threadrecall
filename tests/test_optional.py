@@ -11,3 +11,12 @@ def test_mcp_tool_registration(tmp_path):
     tools = asyncio.run(server.list_tools())
     assert {tool.name for tool in tools} == {"remember", "recall", "forget"}
 
+
+
+def test_builtin_reranker_score_scales():
+    from leanmem.rerank import CrossEncoderReranker, NoopReranker
+    from leanmem.rerank_onnx import OnnxCrossEncoderReranker
+
+    assert NoopReranker.logit_scale is False
+    assert CrossEncoderReranker.logit_scale is True
+    assert OnnxCrossEncoderReranker.logit_scale is True

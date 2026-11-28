@@ -6,6 +6,8 @@ DEFAULT_MODEL = "cross-encoder/ms-marco-MiniLM-L6-v2"
 
 
 class OnnxCrossEncoderReranker:
+    logit_scale: bool = True
+
     def __init__(
         self, model_path: str | Path | None = None, *, batch_size: int = 32,
         local_files_only: bool = False,

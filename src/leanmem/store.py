@@ -4,6 +4,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
+
+ROLES = ("user", "assistant", "system", "tool")
 
 
 @dataclass(frozen=True)
@@ -13,63 +16,131 @@ class Message:
     role: str
     content: str
     created_at: str
+    turn_index: int = 0
 
 
 def _timestamp(value: str | None) -> str:
+    """Convert ISO 8601 dates and timestamps to UTC, treating naive times as UTC."""
     if value is None:
         return datetime.now(timezone.utc).isoformat(timespec="microseconds")
-    if value.endswith("Z"):
-        value = value[:-1] + "+00:00"
-    date = datetime.fromisoformat(value)
-    if date.tzinfo is None:
-        date = date.replace(tzinfo=timezone.utc)
-    return date.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    try:
+        if value.endswith("Z"):
+            value = value[:-1] + "+00:00"
+        date = datetime.fromisoformat(value)
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)
+        return date.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(f"created_at must be a valid ISO 8601 date or timestamp: {value!r}") from exc
 
 
 class Store:
     def __init__(self, path: str | Path = ":memory:") -> None:
-        self._db = sqlite3.connect(path)
+        self._lock = Lock()
+        self._version = 0
+        self._db = sqlite3.connect(path, timeout=5.0, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
-        with self._db:
-            self._db.execute("""
-                CREATE TABLE IF NOT EXISTS messages (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    session_id TEXT NOT NULL,
-                    role TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                )
-            """)
+        try:
+            with self._db:
+                self._db.execute("BEGIN IMMEDIATE")
+                self._db.execute("""
+                    CREATE TABLE IF NOT EXISTS messages (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL,
+                        role TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        turn_index INTEGER NOT NULL
+                    )
+                """)
+                columns = {row['name'] for row in self._db.execute('PRAGMA table_info(messages)')}
+                legacy = "turn_index" not in columns
+                if legacy:
+                    # Missing legacy IDs might have belonged to this session. Preserve a gap.
+                    self._db.execute("ALTER TABLE messages ADD COLUMN turn_index INTEGER NOT NULL DEFAULT 0")
+                    self._db.execute("""
+                        WITH turns AS (
+                            SELECT id, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY id)
+                                + (id - ROW_NUMBER() OVER (ORDER BY id)) AS turn
+                            FROM messages
+                        )
+                        UPDATE messages SET turn_index = (SELECT turn FROM turns WHERE turns.id = messages.id)
+                    """)
+                self._db.execute("""
+                    CREATE TABLE IF NOT EXISTS session_turns (
+                        session_id TEXT PRIMARY KEY,
+                        last_turn INTEGER NOT NULL
+                    )
+                """)
+                if legacy:
+                    self._db.execute("""
+                        INSERT INTO session_turns
+                        WITH positions AS (
+                            SELECT session_id, turn_index,
+                                id - ROW_NUMBER() OVER (ORDER BY id) AS missing
+                            FROM messages
+                        )
+                        SELECT session_id, MAX(turn_index) +
+                            (SELECT seq FROM sqlite_sequence WHERE name = 'messages') -
+                            (SELECT COUNT(*) FROM messages) - MAX(missing)
+                        FROM positions GROUP BY session_id
+                    """)
+        except Exception:
+            self._db.close()
+            raise
 
     def _insert(self, session_id: str, role: str, content: str, created_at: str) -> int:
-        cursor = self._db.execute(
-            "INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)",
-            (session_id, role, content, created_at),
-        )
+        if role not in ROLES:
+            raise ValueError(f"role must be one of: {', '.join(ROLES)}")
+        self._db.execute("""
+            INSERT INTO session_turns VALUES (?, 1)
+            ON CONFLICT(session_id) DO UPDATE SET last_turn = last_turn + 1
+        """, (session_id,))
+        cursor = self._db.execute("""
+            INSERT INTO messages (session_id, role, content, created_at, turn_index)
+            VALUES (?, ?, ?, ?, (SELECT last_turn FROM session_turns WHERE session_id = ?))
+        """, (session_id, role, content, created_at, session_id))
         return cursor.lastrowid
 
     def add(self, session_id: str, role: str, content: str, created_at: str | None = None) -> int:
-        with self._db:
-            return self._insert(session_id, role, content, _timestamp(created_at))
+        return self.add_session(session_id, [(role, content)], created_at)[0]
 
     def add_session(
         self, session_id: str, messages: Iterable[tuple[str, str]], created_at: str | None = None
     ) -> list[int]:
         """Append role/content pairs atomically in their conversation order."""
         timestamp = _timestamp(created_at)
-        with self._db:
-            return [self._insert(session_id, role, content, timestamp) for role, content in messages]
+        with self._lock:
+            with self._db:
+                ids = [self._insert(session_id, role, content, timestamp) for role, content in messages]
+            if ids:
+                self._version += 1
+            return ids
 
     def delete(self, message_id: int) -> bool:
-        with self._db:
-            return bool(self._db.execute("DELETE FROM messages WHERE id = ?", (message_id,)).rowcount)
+        with self._lock:
+            with self._db:
+                deleted = bool(self._db.execute("DELETE FROM messages WHERE id = ?", (message_id,)).rowcount)
+            if deleted:
+                self._version += 1
+            return deleted
 
-    def export(self) -> list[Message]:
+    def _export(self) -> list[Message]:
         return [
             Message(**row)
             for row in self._db.execute("SELECT * FROM messages ORDER BY created_at, id")
         ]
 
-    def close(self) -> None:
-        self._db.close()
+    def export(self) -> list[Message]:
+        with self._lock:
+            return self._export()
 
+    def _snapshot(self, previous_version: tuple[int, int] | None) -> tuple[tuple[int, int], list[Message] | None]:
+        with self._lock:
+            # SQLite's counter detects commits made through other connections.
+            version = (self._version, self._db.execute("PRAGMA data_version").fetchone()[0])
+            return version, self._export() if version != previous_version else None
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()

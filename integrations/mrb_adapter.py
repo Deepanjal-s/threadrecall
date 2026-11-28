@@ -24,7 +24,7 @@ class LeanmemAdapter:
 
     def reset(self, budget_tokens: int) -> None:
         self.close()
-        self._memory = Memory(reranker=self.reranker)
+        self._memory = Memory(reranker=self.reranker, default_margin=None)
         self._budget = budget_tokens
         self._original: dict[int, Message] = {}
         self._seen: set[str] = set()
