@@ -39,5 +39,17 @@ Kaggle CPU, `cross-encoder/ms-marco-MiniLM-L-6-v2` (kernel built by lab `kaggle/
 
 - The re-ranker is worth about 11 points of all-evidence recall at k=5.
 - The score margin uses fewer messages than k=5 and keeps less of the evidence. In the benchmark experiment
-  the cut answered better despite similar recall loss; answer accuracy has not been measured for leanmem itself.
+  the cut answered better despite similar recall loss; see the accuracy table below.
 - k here counts exchanges, so k=5 is about 10 messages (the benchmark's "top 5 hits" averaged 8.3).
+
+## Answer accuracy (2026-11-29): same contexts, Qwen3-4B-Instruct-2507 reader and judge, all 479
+
+| Arm | Accuracy | All-evidence recall | Mean messages | vs k=5 (fixed/broken, sign test) |
+|---|---:|---:|---:|---|
+| margin 6 (cap 20) | **69.5%** | 73.9% | 8.4 | 42/22, p=0.017 |
+| k=10 | 66.0% | 83.5% | 19.9 | 38/35, p=0.82 |
+| k=5 | 65.3% | 77.9% | 10.0 | |
+| k=5, BM25 only | 59.7% | 66.6% | 10.0 | 28/55, p=0.004 |
+
+The score margin answers best while sending the fewest messages. One reader model, one dataset; three
+comparisons against k=5, unadjusted.
