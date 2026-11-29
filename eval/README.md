@@ -64,4 +64,17 @@ comparisons against k=5, unadjusted.
 | hybrid, margin 6 | 95.6% | 78.7% | 9.1 | 2,519 | 37/33 |
 
 Cost: embedding the histories took about 22,500 s on Kaggle CPU (183,823 messages, ~8 per second).
-That is a one-time cost per message, but it is slow for a laptop backfill. Answer accuracy: pending.
+That is a one-time cost per message, but it is slow for a laptop backfill.
+
+### Hybrid answer accuracy (same Qwen3-4B reader and judge, all 479)
+
+| Arm | Accuracy | All-evidence recall | Mean messages | vs BM25 k=5 (fixed/broken, sign test) |
+|---|---:|---:|---:|---|
+| BM25 candidates, k=5 | 65.3% | 77.9% | 10.0 | |
+| hybrid, k=5 | 67.8% | 83.3% | 10.0 | 23/11, p=0.058 |
+| hybrid, k=10 | 66.4% | 91.4% | 19.9 | 45/40, p=0.67 |
+| hybrid, margin 6 | 69.1% | 78.7% | 9.1 | 49/31, p=0.057 |
+
+None of the three gains over the default clears p<0.05. Hybrid margin 6 (69.1%) is no higher than BM25
+margin 6 (69.5%, previous run; not paired-tested), so these runs give no reason to turn dense candidates on
+by default. Hybrid k=10 has the highest recall here but not the highest accuracy.
