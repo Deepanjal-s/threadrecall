@@ -17,6 +17,11 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/Deepanjal-s/threadrecall"
+Source = "https://github.com/Deepanjal-s/threadrecall"
+Issues = "https://github.com/Deepanjal-s/threadrecall/issues"
+
 [project.optional-dependencies]
 rerank = ["sentence-transformers>=4"]
 onnx = ["onnxruntime", "tokenizers", "huggingface-hub", "numpy"]

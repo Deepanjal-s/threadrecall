@@ -1,5 +1,7 @@
 # threadrecall
 
+[![CI](https://github.com/Deepanjal-s/threadrecall/actions/workflows/ci.yml/badge.svg)](https://github.com/Deepanjal-s/threadrecall/actions/workflows/ci.yml)
+
 threadrecall is a precision-first long-term memory layer for small and local LLMs. It stores chat messages in SQLite and supplies a short, dated excerpt to your model. Keep the live conversation in your application prompt alongside the retrieved excerpt.
 
 ## Install from PyPI
