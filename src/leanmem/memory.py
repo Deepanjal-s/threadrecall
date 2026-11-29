@@ -2,10 +2,12 @@
 import math
 import re
 from dataclasses import dataclass
+from heapq import nlargest
 from pathlib import Path
 from threading import Lock
 
 from .bm25 import BM25, tokenize
+from .embed import Embedder, _normalize
 from .rerank import NoopReranker, Reranker
 from .store import Message, Store
 
@@ -33,10 +35,11 @@ def _validate_margin(margin: float | None) -> None:
 class Memory:
     def __init__(
         self, path: str | Path = ":memory:", reranker: Reranker | None = None, *,
-        default_margin: float | None = 6.0,
+        default_margin: float | None = 6.0, embedder: Embedder | None = None,
     ) -> None:
         _validate_margin(default_margin)
         self.store = Store(path)
+        self.embedder = embedder
         self.reranker = reranker if reranker is not None else NoopReranker()
         self.default_margin = default_margin if getattr(self.reranker, "logit_scale", False) else None
         self._recall_lock = Lock()
@@ -55,6 +58,29 @@ class Memory:
         with self._recall_lock:
             self.store.close()
 
+    def _dense_rank(self, query: str, candidates: int, embedder: Embedder) -> list[int]:
+        model_name = embedder.model_name
+        vectors = self.store._vectors(model_name)
+        missing = [message for message in self._messages if message.id not in vectors]
+        if missing:
+            embeddings = embedder.embed([message.content for message in missing])
+            if len(embeddings) != len(missing):
+                raise ValueError("Embedder must return one vector per message")
+            new_vectors = {
+                message.id: _normalize(vector) for message, vector in zip(missing, embeddings)
+            }
+            self.store._cache_vectors(model_name, new_vectors.items())
+            vectors.update(new_vectors)
+
+        (embedding,) = embedder.embed([query], query=True)
+        query_vector = _normalize(embedding)
+
+        def similarity(index: int) -> float:
+            vector = vectors[self._messages[index].id]
+            return sum(a * b for a, b in zip(query_vector, vector, strict=True))
+
+        return nlargest(candidates, range(len(self._messages)), key=similarity)
+
     def _rank(self, query: str, candidates: int, user_boost: float) -> list[Hit]:
         version, messages = self.store._snapshot(self._version)
         if messages is not None:
@@ -64,11 +90,19 @@ class Memory:
             self._version = version
         assert self._index is not None
         keyword_hits = self._index.rank(query, candidates)
-        if not keyword_hits:
+        ranked = keyword_hits
+        if self.embedder is not None and self._messages:
+            dense_hits = self._dense_rank(query, candidates, self.embedder)
+            fused: dict[int, float] = {}
+            for indices in ([index for index, _ in keyword_hits], dense_hits):
+                for rank, index in enumerate(indices, 1):
+                    fused[index] = fused.get(index, 0.0) + 1.0 / (60 + rank)
+            ranked = sorted(fused.items(), key=lambda hit: hit[1], reverse=True)
+        if not ranked:
             return []
-        selected = [self._messages[index] for index, _ in keyword_hits]
+        selected = [self._messages[index] for index, _ in ranked]
         scores = self.reranker.score(
-            query, [message.content for message in selected], [score for _, score in keyword_hits]
+            query, [message.content for message in selected], [score for _, score in ranked]
         )
         if len(scores) != len(selected):
             raise ValueError("Reranker must return one score per candidate")

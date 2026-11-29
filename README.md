@@ -48,6 +48,33 @@ leanmem --db chat.sqlite3 --rerank recall "What is my dog's name?" -k 20 --margi
 
 Dates and timestamps use ISO 8601. Leanmem treats naive timestamps and date-only values as UTC and converts offset-aware timestamps to UTC. Each context line includes its message's UTC date and session ID. Reply pairing follows insertion order within a session. Deleting a message leaves a gap. When upgrading an older database, a missing message ID may conservatively leave a gap in multiple sessions.
 
+## Dense candidate retrieval (UNMEASURED)
+
+Pass an embedder to `Memory` to opt in. Install the existing ONNX extra with
+`pip install "leanmem[onnx]"`.
+
+```python
+from leanmem import Memory, OnnxEmbedder
+
+memory = Memory("memory.db", embedder=OnnxEmbedder())
+hits = memory.recall("How did we fix the car?", candidates=30)
+memory.close()
+```
+
+The first search with stored messages loads the CPU ONNX export of
+BAAI/bge-small-en-v1.5. It uses CLS pooling and L2 normalization, with the
+model's retrieval instruction added to queries. Use
+`OnnxEmbedder(local_files_only=True)` to use files already in the Hugging Face
+cache. [BGE model card](https://huggingface.co/BAAI/bge-small-en-v1.5)
+
+Leanmem embeds missing messages on demand and caches their vectors in SQLite
+by message ID and model name. Forgetting a message removes all its cached
+vectors. Each search combines the top `candidates` results from BM25 and a
+brute-force cosine scan using reciprocal rank fusion. The reranker receives
+the combined list, which can contain up to twice `candidates` entries.
+BM25 alone is the default candidate source. Hybrid recall quality and latency
+are unmeasured.
+
 ## MCP over stdio
 
 Install `python -m pip install -e ".[mcp,rerank]"` in your environment. Add this entry to Claude Desktop's MCP configuration, or use the same command and arguments in an MCP-capable client connected to Ollama. Replace the paths with absolute paths on your machine.
@@ -97,3 +124,7 @@ version; its writes would get no turn index and could pair the wrong reply.
 Intel laptop CPU (family 6 model 142, 8 threads), ONNX MiniLM re-ranker: scoring 30 candidates takes a median
 162 ms (p90 169 ms, `scripts/bench_rerank.py`). `scripts/mcp_e2e.py --rerank` runs a real MCP client against
 `leanmem serve`. If the first model download hangs, set `HF_HUB_DISABLE_XET=1`.
+
+Use the hybrid option together with a re-ranker. Without one, the keyword and embedding ranks are only fused,
+and small stores often tie (seen on a 3-message test with real bge-small: the right message had the highest
+cosine, 0.78, but lost a fusion tie; with the MiniLM re-ranker it ranked first).
