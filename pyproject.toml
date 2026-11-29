@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -8,12 +8,18 @@ version = "0.1.0"
 description = "Precision-first long-term memory for small and local LLMs"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
 dependencies = []
 
 [project.optional-dependencies]
 rerank = ["sentence-transformers>=4"]
-onnx = ["onnxruntime", "tokenizers", "huggingface-hub"]
+onnx = ["onnxruntime", "tokenizers", "huggingface-hub", "numpy"]
 mcp = ["mcp>=1.2,<2"]
 dev = ["pytest>=8"]
 
@@ -22,4 +28,12 @@ threadrecall = "threadrecall.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/threadrecall"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/threadrecall",
+    "/pyproject.toml",
+    "/README.md",
+    "/LICENSE",
+]
 
