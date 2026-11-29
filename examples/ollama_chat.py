@@ -1,4 +1,4 @@
-"""Terminal chat with Ollama and persistent leanmem recall."""
+"""Terminal chat with Ollama and persistent threadrecall recall."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-from leanmem import Memory
+from threadrecall import Memory
 
 OLLAMA_CHAT_URL = "http://localhost:11434/api/chat"
 

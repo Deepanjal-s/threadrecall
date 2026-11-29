@@ -1,6 +1,6 @@
 import pytest
 
-from leanmem.mcp_server import create_server
+from threadrecall.mcp_server import create_server
 
 
 def test_mcp_tool_registration(tmp_path):
@@ -14,8 +14,8 @@ def test_mcp_tool_registration(tmp_path):
 
 
 def test_builtin_reranker_score_scales():
-    from leanmem.rerank import CrossEncoderReranker, NoopReranker
-    from leanmem.rerank_onnx import OnnxCrossEncoderReranker
+    from threadrecall.rerank import CrossEncoderReranker, NoopReranker
+    from threadrecall.rerank_onnx import OnnxCrossEncoderReranker
 
     assert NoopReranker.logit_scale is False
     assert CrossEncoderReranker.logit_scale is True

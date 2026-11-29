@@ -1,6 +1,6 @@
 import pytest
 
-from leanmem.bm25 import BM25
+from threadrecall.bm25 import BM25
 
 
 def test_bm25_rewards_rare_terms_and_length_normalizes():
@@ -18,7 +18,7 @@ def test_unicode_equivalence_recency_and_empty_search(monkeypatch):
     index = BM25(["caf\u00e9", "cafe\u0301"])
     assert [position for position, _ in index.rank("CAFE\u0301")] == [1, 0]
     assert index.rank("?!") == []
-    monkeypatch.setattr("leanmem.bm25.tokenize", lambda text: pytest.fail("unneeded tokenization"))
+    monkeypatch.setattr("threadrecall.bm25.tokenize", lambda text: pytest.fail("unneeded tokenization"))
     assert index.rank("anything", limit=0) == []
 
 

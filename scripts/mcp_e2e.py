@@ -1,4 +1,4 @@
-"""End-to-end check: real MCP stdio client against `leanmem serve`. Usage: python scripts/mcp_e2e.py [--rerank]"""
+"""End-to-end check: real MCP stdio client against `threadrecall serve`. Usage: python scripts/mcp_e2e.py [--rerank]"""
 import asyncio
 import os
 import sys
@@ -8,7 +8,7 @@ from mcp.client.stdio import stdio_client
 
 
 async def main() -> None:
-    args = ["-m", "leanmem.cli", "--db", ":memory:"] + (["--rerank"] if "--rerank" in sys.argv else []) + ["serve"]
+    args = ["-m", "threadrecall.cli", "--db", ":memory:"] + (["--rerank"] if "--rerank" in sys.argv else []) + ["serve"]
     async with stdio_client(StdioServerParameters(command=sys.executable, args=args, env=dict(os.environ))) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()

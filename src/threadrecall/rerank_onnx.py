@@ -24,7 +24,7 @@ class OnnxCrossEncoderReranker:
             from onnxruntime import InferenceSession
             from tokenizers import Tokenizer
         except ImportError as exc:
-            raise RuntimeError("Install leanmem[onnx] to use the ONNX cross-encoder") from exc
+            raise RuntimeError("Install threadrecall[onnx] to use the ONNX cross-encoder") from exc
 
         model = self.model_path
         if model is None:

@@ -1,6 +1,6 @@
 from contextlib import closing
 
-from leanmem import Memory, NoopReranker
+from threadrecall import Memory, NoopReranker
 
 
 class FixedReranker:
@@ -140,8 +140,8 @@ def test_assistant_output_reference_and_user_information_request():
 
 
 def test_index_is_reused_until_committed_changes(tmp_path, monkeypatch):
-    import leanmem.memory as implementation
-    from leanmem import Store
+    import threadrecall.memory as implementation
+    from threadrecall import Store
 
     path = tmp_path / "history.sqlite3"
     builds = []

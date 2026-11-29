@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from leanmem.rerank import CrossEncoderReranker, NoopReranker, make_reranker
-from leanmem.rerank_onnx import OnnxCrossEncoderReranker
+from threadrecall.rerank import CrossEncoderReranker, NoopReranker, make_reranker
+from threadrecall.rerank_onnx import OnnxCrossEncoderReranker
 
 
 @pytest.mark.parametrize(

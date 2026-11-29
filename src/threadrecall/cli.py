@@ -1,7 +1,8 @@
-"""Command-line access to leanmem."""
+"""Command-line access to threadrecall."""
 import argparse
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 from .memory import Memory
 from .rerank import NoopReranker, make_reranker
@@ -9,8 +10,10 @@ from .store import ROLES
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="leanmem")
-    parser.add_argument("--db", default="leanmem.sqlite3", help="SQLite database path")
+    parser = argparse.ArgumentParser(prog="threadrecall")
+    parser.add_argument(
+        "--db", help="SQLite database path (default: threadrecall.sqlite3, with legacy fallback)"
+    )
     parser.add_argument("--rerank", action="store_true", help="use the MiniLM cross-encoder (ONNX if installed, else sentence-transformers)")
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", help="store a message")
@@ -30,8 +33,12 @@ def main(argv: list[str] | None = None) -> int:
 
     reranker = make_reranker("auto") if args.rerank else None
     if isinstance(reranker, NoopReranker):
-        parser.error("--rerank needs leanmem[onnx] or leanmem[rerank]")
+        parser.error("--rerank needs threadrecall[onnx] or threadrecall[rerank]")
     try:
+        if args.db is None:
+            current = Path("threadrecall.sqlite3")
+            legacy = Path("leanmem.sqlite3")
+            args.db = str(legacy if not current.exists() and legacy.is_file() else current)
         if args.command == "serve":
             from .mcp_server import serve
 
@@ -43,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(memory.context(args.query, k=args.k, margin=args.margin))
     except (ValueError, RuntimeError, sqlite3.OperationalError) as exc:
-        parser.exit(1, f"leanmem: {exc}\n")
+        parser.exit(1, f"threadrecall: {exc}\n")
     return 0
 
 

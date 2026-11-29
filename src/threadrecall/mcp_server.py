@@ -9,9 +9,9 @@ def create_server(path: str | Path, reranker: Reranker | None = None):
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError as exc:
-        raise RuntimeError("Install leanmem[mcp] to run the MCP server") from exc
+        raise RuntimeError("Install threadrecall[mcp] to run the MCP server") from exc
 
-    server = FastMCP("leanmem")
+    server = FastMCP("threadrecall")
     memory = Memory(path, reranker)
 
     @server.tool()

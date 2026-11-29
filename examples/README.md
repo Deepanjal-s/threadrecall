@@ -1,7 +1,7 @@
 # Terminal chat with Ollama
 
 Install Ollama and start it. If the server is not already running, use
-`ollama serve` in a separate terminal. From the leanmem checkout, run:
+`ollama serve` in a separate terminal. From the threadrecall checkout, run:
 
 ```sh
 ollama pull qwen3:4b
@@ -9,7 +9,7 @@ python -m pip install -e .
 python examples/ollama_chat.py --db ollama_chat.sqlite3 --show-context
 ```
 
-The example uses leanmem and Python's standard library. It sends each message
+The example uses threadrecall and Python's standard library. It sends each message
 to the local Ollama API and stores user messages and assistant replies in
 SQLite under a new dated session ID per run. Reuse the database to recall
 earlier sessions. The example puts the context from `Memory.context()` in

@@ -3,7 +3,7 @@ from types import ModuleType
 
 import pytest
 
-from leanmem import mcp_server
+from threadrecall import mcp_server
 
 
 def test_mcp_keeps_one_thread_safe_in_memory_store(monkeypatch):

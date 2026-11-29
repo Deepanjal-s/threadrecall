@@ -1,16 +1,16 @@
-"""Evaluate leanmem through memory-recall-bench's MemoryAdapter protocol."""
+"""Evaluate threadrecall through memory-recall-bench's MemoryAdapter protocol."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from leanmem import CrossEncoderReranker, Memory, Reranker
+from threadrecall import CrossEncoderReranker, Memory, Reranker
 
 if TYPE_CHECKING:
     from memory_recall_bench.types import Message
 
 
-class LeanmemAdapter:
-    name = "leanmem"
+class ThreadrecallAdapter:
+    name = "threadrecall"
 
     def __init__(
         self, *, k: int = 5, candidates: int = 30, user_boost: float = 3.0,

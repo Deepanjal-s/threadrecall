@@ -47,7 +47,7 @@ class OnnxEmbedder:
             from onnxruntime import InferenceSession
             from tokenizers import Tokenizer
         except ImportError as exc:
-            raise RuntimeError("Install leanmem[onnx] to use OnnxEmbedder") from exc
+            raise RuntimeError("Install threadrecall[onnx] to use OnnxEmbedder") from exc
 
         model_path = hf_hub_download(
             DEFAULT_MODEL, "onnx/model.onnx", local_files_only=self.local_files_only,

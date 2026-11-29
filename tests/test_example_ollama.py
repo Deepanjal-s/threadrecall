@@ -8,7 +8,7 @@ from urllib.error import URLError
 
 import pytest
 
-from leanmem import Memory
+from threadrecall import Memory
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "ollama_chat.py"
 

@@ -3,7 +3,7 @@ from contextlib import closing
 
 import pytest
 
-from leanmem import Memory, Store
+from threadrecall import Memory, Store
 
 
 def test_store_roundtrip(tmp_path):

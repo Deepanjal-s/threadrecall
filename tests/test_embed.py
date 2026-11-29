@@ -1,7 +1,7 @@
 import sqlite3
 from contextlib import closing
 
-from leanmem import Memory
+from threadrecall import Memory
 
 
 class FakeEmbedder:

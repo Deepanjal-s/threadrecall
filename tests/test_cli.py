@@ -4,11 +4,11 @@ import sys
 
 import pytest
 
-from leanmem import cli
+from threadrecall import cli
 
 
 def test_cli_persists_and_recalls(tmp_path):
-    base = [sys.executable, "-m", "leanmem.cli", "--db", str(tmp_path / "history.sqlite3")]
+    base = [sys.executable, "-m", "threadrecall.cli", "--db", str(tmp_path / "history.sqlite3")]
     added = subprocess.run(
         [*base, "add", "s1", "user", "I play badminton.", "--created-at", "2025-01-01"],
         check=True, capture_output=True, text=True,
@@ -18,6 +18,16 @@ def test_cli_persists_and_recalls(tmp_path):
         [*base, "recall", "badminton"], check=True, capture_output=True, text=True,
     )
     assert recalled.stdout.splitlines() == ["[2025-01-01 | s1] user: I play badminton."]
+
+
+def test_cli_recalls_from_legacy_default_database(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    cli.main(["--db", "leanmem.sqlite3", "add", "s1", "user", "I play badminton."])
+    capsys.readouterr()
+
+    assert cli.main(["recall", "badminton"]) == 0
+    assert "I play badminton." in capsys.readouterr().out
+    assert not (tmp_path / "threadrecall.sqlite3").exists()
 
 
 def test_cli_recall_margin(tmp_path, monkeypatch, capsys):
@@ -57,4 +67,4 @@ def test_cli_reports_sqlite_operational_errors(monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["recall", "query"])
     assert exc.value.code == 1
-    assert capsys.readouterr().err == "leanmem: database is locked\n"
+    assert capsys.readouterr().err == "threadrecall: database is locked\n"
