@@ -28,3 +28,12 @@ def test_benchmark_adapter_returns_original_ids_within_budget():
         adapter.add(reply)
         assert adapter.context("quokka") == []
 
+
+def test_oversized_exchange_does_not_use_a_slot():
+    with closing(LeanmemAdapter(k=1, reranker=NoopReranker())) as adapter:
+        adapter.reset(2)
+        adapter.add(BenchMessage("a:0", "user", "quokka habitat", 2))
+        adapter.add(BenchMessage("b:0", "user", "quokka quokka quokka", 2))
+        adapter.add(BenchMessage("b:1", "assistant", "OK", 1))
+        assert adapter.context("quokka") == ["a:0"]
+

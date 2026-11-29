@@ -48,7 +48,7 @@ leanmem --db chat.sqlite3 --rerank recall "What is my dog's name?" -k 20 --margi
 
 Dates and timestamps use ISO 8601. Leanmem treats naive timestamps and date-only values as UTC and converts offset-aware timestamps to UTC. Each context line includes its message's UTC date and session ID. Reply pairing follows insertion order within a session. Deleting a message leaves a gap. When upgrading an older database, a missing message ID may conservatively leave a gap in multiple sessions.
 
-## Dense candidate retrieval (UNMEASURED)
+## Dense candidate retrieval (optional)
 
 Pass an embedder to `Memory` to opt in. Install the existing ONNX extra with
 `pip install "leanmem[onnx]"`.
@@ -72,8 +72,8 @@ by message ID and model name. Forgetting a message removes all its cached
 vectors. Each search combines the top `candidates` results from BM25 and a
 brute-force cosine scan using reciprocal rank fusion. The reranker receives
 the combined list, which can contain up to twice `candidates` entries.
-BM25 alone is the default candidate source. Hybrid recall quality and latency
-are unmeasured.
+BM25 alone is the default candidate source. The evaluation reports hybrid
+retrieval recall, answer accuracy, and history embedding cost. [Hybrid evaluation](eval/README.md#hybrid-candidates-bge-small--bm25-same-re-ranker-all-479-2026-11-29)
 
 ## MCP over stdio
 
@@ -94,7 +94,7 @@ The server exposes `remember`, `recall`, and `forget` and keeps one shared memor
 
 ## Run with memory-recall-bench
 
-With both projects importable, run from the leanmem repository root. The adapter defaults to MiniLM and uses the benchmark's token counts to fit whole exchanges from up to five distinct exchanges. It returns original benchmark message IDs in conversation order.
+With both projects importable, run from the leanmem repository root. The adapter defaults to MiniLM and uses the benchmark's token counts to pack up to five distinct exchanges that fit the budget. It returns original benchmark message IDs in conversation order.
 
 ```python
 from integrations.mrb_adapter import LeanmemAdapter

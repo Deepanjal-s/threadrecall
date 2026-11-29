@@ -104,8 +104,6 @@ class Store:
             raise
 
     def _insert(self, session_id: str, role: str, content: str, created_at: str) -> int:
-        if role not in ROLES:
-            raise ValueError(f"role must be one of: {', '.join(ROLES)}")
         self._db.execute("""
             INSERT INTO session_turns VALUES (?, 1)
             ON CONFLICT(session_id) DO UPDATE SET last_turn = last_turn + 1
@@ -123,10 +121,21 @@ class Store:
         self, session_id: str, messages: Iterable[tuple[str, str]], created_at: str | None = None
     ) -> list[int]:
         """Append role/content pairs atomically in their conversation order."""
+        if not isinstance(session_id, str):
+            raise TypeError("session_id must be a string")
         timestamp = _timestamp(created_at)
+        batch = []
+        for role, content in messages:
+            if not isinstance(role, str):
+                raise TypeError("role must be a string")
+            if not isinstance(content, str):
+                raise TypeError("content must be a string")
+            if role not in ROLES:
+                raise ValueError(f"role must be one of: {', '.join(ROLES)}")
+            batch.append((role, content))
         with self._lock:
             with self._db:
-                ids = [self._insert(session_id, role, content, timestamp) for role, content in messages]
+                ids = [self._insert(session_id, role, content, timestamp) for role, content in batch]
             if ids:
                 self._version += 1
             return ids
@@ -159,8 +168,12 @@ class Store:
             """, ((model_name, json.dumps(vector), message_id) for message_id, vector in vectors))
 
     def _export(self) -> list[Message]:
+        # Earlier releases accepted bytes in SQLite text columns.
         return [
-            Message(**row)
+            Message(**{
+                name: value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+                for name, value in dict(row).items()
+            })
             for row in self._db.execute("SELECT * FROM messages ORDER BY created_at, id")
         ]
 

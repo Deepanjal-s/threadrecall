@@ -41,14 +41,20 @@ class LeanmemAdapter:
         self._seen.add(message.id)
 
     def context(self, query: str) -> list[str]:
+        if self.k <= 0:
+            return []
         kept: set[int] = set()
         remaining = self._budget
-        for exchange in self._memory.exchanges(query, self.k, self.candidates, self.user_boost):
+        slots = self.k
+        for exchange in self._memory.exchanges(query, self.candidates, self.candidates, self.user_boost):
             new = {message.id for message in exchange} - kept
             cost = sum(self._original[message_id].tokens for message_id in new)
             if cost <= remaining:
                 kept.update(new)
                 remaining -= cost
+                slots -= 1
+                if slots == 0:
+                    break
         return [self._original[message_id].id for message_id in sorted(kept)]
 
     def close(self) -> None:

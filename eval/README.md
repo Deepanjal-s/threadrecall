@@ -15,7 +15,7 @@ The run used the first 60 questions in `longmemeval_s_cleaned.json` and memory-r
 | 8,000 | leanmem k=10 | 96.7% | 96.7% | 16.60 | 4646.13 | 0 / 1 | 0 / 1 |
 | 8,000 | leanmem all-that-fits | 98.3% | 98.3% | 32.52 | 7980.12 | 0 / 0 | 0 / 0 |
 
-This 60-question slice measures retrieval recall only. It does not measure answer accuracy. Leanmem used BM25 with `NoopReranker` and zero role boost. Finite `k` caps ranked hits before reply pairing and deduplication. All-that-fits considers every positive BM25 hit and skips exchanges that exceed the remaining budget. The reference uses the bench's default recent window and reply pairing.
+This 60-question slice measures retrieval recall only. It does not measure answer accuracy. Leanmem used BM25 with `NoopReranker` and zero role boost. The table used the earlier hit cap, which limited ranked hits before reply pairing and deduplication. The current code caps distinct exchanges, so finite-`k` results can differ from the published rows. All-that-fits considers every positive BM25 hit and skips exchanges that exceed the remaining budget. The reference uses the bench's default recent window and reply pairing.
 
 Run from the leanmem root with the sibling bench checkout. This run used leanmem `4a4ffe8` and memory-recall-bench `0972911`.
 

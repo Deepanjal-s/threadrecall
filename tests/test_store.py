@@ -1,8 +1,9 @@
+import sqlite3
 from contextlib import closing
 
 import pytest
 
-from leanmem import Store
+from leanmem import Memory, Store
 
 
 def test_store_roundtrip(tmp_path):
@@ -31,10 +32,49 @@ def test_session_write_is_atomic():
         assert store.export() == []
 
 
+@pytest.mark.parametrize(
+    "session_id, role, content, field",
+    [
+        (b"one", "user", "second", "session_id"),
+        ("one", b"user", "second", "role"),
+        ("one", "user", b"second", "content"),
+    ],
+)
+def test_session_rejects_non_strings_before_writing(session_id, role, content, field):
+    with closing(Store()) as store:
+        statements = []
+        store._db.set_trace_callback(statements.append)
+        with pytest.raises(TypeError, match=field):
+            store.add_session(session_id, [("user", "first"), (role, content)])
+        assert statements == []
+        assert store.export() == []
+
+
+def test_add_session_consumes_generator_before_locking():
+    with closing(Store()) as store:
+        def messages():
+            assert not store._lock.locked()
+            yield "user", "question"
+            assert not store._lock.locked()
+            yield "assistant", "answer"
+
+        assert len(store.add_session("one", messages())) == 2
+
+
+def test_recall_reads_legacy_blob_content(tmp_path):
+    path = tmp_path / "history.sqlite3"
+    with closing(Memory(path)) as memory:
+        question = memory.remember("s", "user", "quokka")
+        reply = memory.remember("s", "assistant", "answer")
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("UPDATE messages SET content = ? WHERE id = ?", (b"quokka", question))
+            db.execute("UPDATE messages SET content = ? WHERE id = ?", (b"answer\xff", reply))
+        assert "quokka" in memory.context("quokka")
+        assert "answer\ufffd" in memory.context("quokka")
+
+
 
 def test_store_migrates_legacy_turn_order_and_keeps_possible_gaps(tmp_path):
-    import sqlite3
-
     path = tmp_path / "legacy.sqlite3"
     with closing(sqlite3.connect(path)) as db, db:
         db.executescript("""

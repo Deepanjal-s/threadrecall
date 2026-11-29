@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 
 from leanmem import Memory
 
@@ -7,9 +8,11 @@ class FakeEmbedder:
     def __init__(self, model_name="fake"):
         self.model_name = model_name
         self.documents = []
+        self.queries = []
 
     def embed(self, texts, *, query=False):
         if query:
+            self.queries.extend(texts)
             return [[3.0, 0.0] for _ in texts]
         self.documents.extend(texts)
         return [[2.0, 0.0] if text == "Automobile repair" else [1.0, 10.0] for text in texts]
@@ -33,6 +36,14 @@ def test_dense_and_keyword_candidates_reach_reranker():
     assert all(hit.score == 1 / 61 for hit in hits)
     assert memory.recall("Vehicle servicing", candidates=1)[0].message.id == paraphrase
     memory.close()
+
+
+def test_tokenless_query_reaches_embedder():
+    embedder = FakeEmbedder()
+    with closing(Memory(embedder=embedder)) as memory:
+        message_id = memory.remember("a", "user", "Automobile repair")
+        assert [hit.message.id for hit in memory.recall("🔧")] == [message_id]
+        assert embedder.queries == ["🔧"]
 
 
 def test_document_cache_is_lazy_and_reused_after_reopening(tmp_path):

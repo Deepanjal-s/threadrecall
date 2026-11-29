@@ -123,7 +123,7 @@ class Memory:
         margin = self.default_margin if margin is None else margin
         if k is None:  # the score cut was measured with a 20-hit cap; a fixed cut with 5
             k = 20 if margin is not None else 5
-        if k <= 0 or candidates <= 0 or not tokenize(query):
+        if k <= 0 or candidates <= 0 or (self.embedder is None and not tokenize(query)):
             return []
         with self._recall_lock:
             hits = self._rank(query, candidates, user_boost)
