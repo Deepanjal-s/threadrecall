@@ -38,7 +38,7 @@ class CrossEncoderReranker:
             try:
                 from sentence_transformers import CrossEncoder
             except ImportError as exc:
-                raise RuntimeError("Install threadrecall[rerank] to use the cross-encoder") from exc
+                raise RuntimeError("Install leanmem[rerank] to use the cross-encoder") from exc
             self._model = CrossEncoder(self.model_name)
         # The role prior is calibrated on raw logits.
         from torch.nn import Identity

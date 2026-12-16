@@ -1,16 +1,16 @@
-"""Evaluate threadrecall through memory-recall-bench's MemoryAdapter protocol."""
+"""Evaluate leanmem through memory-recall-bench's MemoryAdapter protocol."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from threadrecall import CrossEncoderReranker, Memory, Reranker
+from leanmem import CrossEncoderReranker, Memory, Reranker
 
 if TYPE_CHECKING:
     from memory_recall_bench.types import Message
 
 
-class ThreadrecallAdapter:
-    name = "threadrecall"
+class LeanmemAdapter:
+    name = "leanmem"
 
     def __init__(
         self, *, k: int = 5, candidates: int = 30, user_boost: float = 3.0,
@@ -41,20 +41,14 @@ class ThreadrecallAdapter:
         self._seen.add(message.id)
 
     def context(self, query: str) -> list[str]:
-        if self.k <= 0:
-            return []
         kept: set[int] = set()
         remaining = self._budget
-        slots = self.k
-        for exchange in self._memory.exchanges(query, self.candidates, self.candidates, self.user_boost):
+        for exchange in self._memory.exchanges(query, self.k, self.candidates, self.user_boost):
             new = {message.id for message in exchange} - kept
             cost = sum(self._original[message_id].tokens for message_id in new)
             if cost <= remaining:
                 kept.update(new)
                 remaining -= cost
-                slots -= 1
-                if slots == 0:
-                    break
         return [self._original[message_id].id for message_id in sorted(kept)]
 
     def close(self) -> None:

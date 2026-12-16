@@ -1,20 +1,17 @@
-"""Command-line access to threadrecall."""
+"""Command-line access to leanmem."""
 import argparse
 import sqlite3
 from contextlib import closing
-from pathlib import Path
 
 from .memory import Memory
-from .rerank import NoopReranker, make_reranker
+from .rerank import CrossEncoderReranker
 from .store import ROLES
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="threadrecall")
-    parser.add_argument(
-        "--db", help="SQLite database path (default: threadrecall.sqlite3, with legacy fallback)"
-    )
-    parser.add_argument("--rerank", action="store_true", help="use the MiniLM cross-encoder (ONNX if installed, else sentence-transformers)")
+    parser = argparse.ArgumentParser(prog="leanmem")
+    parser.add_argument("--db", default="leanmem.sqlite3", help="SQLite database path")
+    parser.add_argument("--rerank", action="store_true", help="use the MiniLM cross-encoder")
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", help="store a message")
     add.add_argument("session_id")
@@ -23,22 +20,16 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("--created-at", help="ISO 8601 date or timestamp")
     recall = commands.add_parser("recall", help="render relevant exchanges")
     recall.add_argument("query")
-    recall.add_argument("-k", type=int, help="max hits (default: 20 with a score margin, else 5)")
+    recall.add_argument("-k", type=int, default=5)
     recall.add_argument("--margin", type=float, help="score window below the best hit")
     commands.add_parser("serve", help="start an MCP server over stdio")
     args = parser.parse_args(argv)
 
-    if args.command == "recall" and args.k is not None and args.k < 1:
+    if args.command == "recall" and args.k < 1:
         recall.error("k must be >= 1")
 
-    reranker = make_reranker("auto") if args.rerank else None
-    if isinstance(reranker, NoopReranker):
-        parser.error("--rerank needs threadrecall[onnx] or threadrecall[rerank]")
+    reranker = CrossEncoderReranker() if args.rerank else None
     try:
-        if args.db is None:
-            current = Path("threadrecall.sqlite3")
-            legacy = Path("leanmem.sqlite3")
-            args.db = str(legacy if not current.exists() and legacy.is_file() else current)
         if args.command == "serve":
             from .mcp_server import serve
 
@@ -50,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(memory.context(args.query, k=args.k, margin=args.margin))
     except (ValueError, RuntimeError, sqlite3.OperationalError) as exc:
-        parser.exit(1, f"threadrecall: {exc}\n")
+        parser.exit(1, f"leanmem: {exc}\n")
     return 0
 
 

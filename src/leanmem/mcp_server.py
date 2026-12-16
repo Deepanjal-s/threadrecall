@@ -9,9 +9,9 @@ def create_server(path: str | Path, reranker: Reranker | None = None):
     try:
         from mcp.server.fastmcp import FastMCP
     except ImportError as exc:
-        raise RuntimeError("Install threadrecall[mcp] to run the MCP server") from exc
+        raise RuntimeError("Install leanmem[mcp] to run the MCP server") from exc
 
-    server = FastMCP("threadrecall")
+    server = FastMCP("leanmem")
     memory = Memory(path, reranker)
 
     @server.tool()
@@ -20,9 +20,9 @@ def create_server(path: str | Path, reranker: Reranker | None = None):
         return memory.remember(session_id, role, content, created_at)
 
     @server.tool()
-    def recall(query: str, k: int | None = None, margin: float | None = None) -> str:
+    def recall(query: str, k: int = 5, margin: float | None = None) -> str:
         """Retrieve dated conversation excerpts using an optional score margin."""
-        if k is not None and k < 1:
+        if k < 1:
             raise ValueError("k must be >= 1")
         return memory.context(query, k=k, margin=margin)
 
@@ -35,8 +35,4 @@ def create_server(path: str | Path, reranker: Reranker | None = None):
 
 
 def serve(path: str | Path, reranker: Reranker | None = None) -> None:
-    if reranker is not None:
-        # Load the model before stdio starts: loading native libraries during a request hung the
-        # first recall on Windows (seen with onnxruntime, 2026-11-29).
-        reranker.score("warmup", ["warmup"], [0.0])
     create_server(path, reranker).run(transport="stdio")

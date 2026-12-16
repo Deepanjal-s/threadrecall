@@ -7,4 +7,3 @@ dist/
 
 eval/.pytest-*/
 .venv/
-.worktrees/

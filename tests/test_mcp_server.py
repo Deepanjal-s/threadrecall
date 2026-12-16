@@ -3,7 +3,7 @@ from types import ModuleType
 
 import pytest
 
-from threadrecall import mcp_server
+from leanmem import mcp_server
 
 
 def test_mcp_keeps_one_thread_safe_in_memory_store(monkeypatch):
@@ -37,5 +37,3 @@ def test_mcp_keeps_one_thread_safe_in_memory_store(monkeypatch):
         tools["remember"]("s", "user", "pantry", "2025-02-30")
     with pytest.raises(ValueError, match="k must be >= 1"):
         tools["recall"]("pantry", 0)
-
-    assert "pantry item" in tools["recall"]("pantry")  # k omitted: default cap

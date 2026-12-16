@@ -16,7 +16,7 @@ def main() -> None:
 
     from huggingface_hub.errors import LocalEntryNotFoundError
 
-    from threadrecall.rerank_onnx import OnnxCrossEncoderReranker
+    from leanmem.rerank_onnx import OnnxCrossEncoderReranker
 
     reranker = OnnxCrossEncoderReranker(args.model, local_files_only=True)
     documents = [

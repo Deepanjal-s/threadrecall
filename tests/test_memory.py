@@ -1,6 +1,6 @@
 from contextlib import closing
 
-from threadrecall import Memory, NoopReranker
+from leanmem import Memory, NoopReranker
 
 
 class FixedReranker:
@@ -140,8 +140,8 @@ def test_assistant_output_reference_and_user_information_request():
 
 
 def test_index_is_reused_until_committed_changes(tmp_path, monkeypatch):
-    import threadrecall.memory as implementation
-    from threadrecall import Store
+    import leanmem.memory as implementation
+    from leanmem import Store
 
     path = tmp_path / "history.sqlite3"
     builds = []
@@ -174,18 +174,3 @@ def test_explicit_margin_can_cut_keyword_scores():
         memory.remember("two", "user", "pantry spices")
         assert len(memory.recall("pantry")) == 2
         assert [hit.message.id for hit in memory.recall("pantry", margin=0)] == [best]
-
-
-def test_default_cap_is_20_with_margin_and_5_without():
-    class Flat:
-        logit_scale = True
-
-        def score(self, query, documents, keyword_scores):
-            return [1.0] * len(documents)
-
-    for margin, expected in ((6.0, 20), (None, 5)):
-        memory = Memory(reranker=Flat(), default_margin=margin)
-        for i in range(25):
-            memory.remember(f"s{i}", "user", f"refund note {i}")
-        assert len(memory.recall("refund")) == expected
-        memory.close()

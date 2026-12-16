@@ -6,8 +6,8 @@ from contextlib import closing
 from pathlib import Path
 from statistics import mean
 
-from integrations.mrb_adapter import ThreadrecallAdapter
-from threadrecall import NoopReranker
+from integrations.mrb_adapter import LeanmemAdapter
+from leanmem import NoopReranker
 from memory_recall_bench.adapters import BUILTIN
 from memory_recall_bench.datasets import load_longmemeval
 from memory_recall_bench.runner import replay
@@ -94,8 +94,8 @@ def main():
         rows.append(summarize(BASELINE, budget, baseline))
         reference = {q["question_id"]: q for q in baseline}
         for k in TOP_K:
-            label = f"threadrecall k={k}" if k is not None else "threadrecall all-that-fits"
-            with closing(ThreadrecallAdapter(
+            label = f"leanmem k={k}" if k is not None else "leanmem all-that-fits"
+            with closing(LeanmemAdapter(
                 k=k if k is not None else uncapped,
                 candidates=30 if k is not None else uncapped,
                 user_boost=0.0,
@@ -108,9 +108,9 @@ def main():
         "dataset": args.dataset.name,
         "n_questions": N_QUESTIONS,
         "budgets": BUDGETS,
-        "threadrecall_reranker": "NoopReranker",
-        "threadrecall_user_boost": 0.0,
-        "threadrecall_finite_k_candidates": 30,
+        "leanmem_reranker": "NoopReranker",
+        "leanmem_user_boost": 0.0,
+        "leanmem_finite_k_candidates": 30,
         "arms": rows,
     }
     (HERE / "results_60q.json").write_text(

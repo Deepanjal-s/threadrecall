@@ -1,5 +1,4 @@
 """SQLite storage for message history."""
-import json
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -42,7 +41,6 @@ class Store:
         self._db = sqlite3.connect(path, timeout=5.0, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         try:
-            self._db.execute("PRAGMA foreign_keys = ON")
             with self._db:
                 self._db.execute("BEGIN IMMEDIATE")
                 self._db.execute("""
@@ -54,18 +52,6 @@ class Store:
                         created_at TEXT NOT NULL,
                         turn_index INTEGER NOT NULL
                     )
-                """)
-                self._db.execute("""
-                    CREATE TABLE IF NOT EXISTS message_vectors (
-                        message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-                        model_name TEXT NOT NULL,
-                        vector TEXT NOT NULL,
-                        PRIMARY KEY (model_name, message_id)
-                    )
-                """)
-                self._db.execute("""
-                    CREATE INDEX IF NOT EXISTS message_vectors_message_id
-                    ON message_vectors (message_id)
                 """)
                 columns = {row['name'] for row in self._db.execute('PRAGMA table_info(messages)')}
                 legacy = "turn_index" not in columns
@@ -104,6 +90,8 @@ class Store:
             raise
 
     def _insert(self, session_id: str, role: str, content: str, created_at: str) -> int:
+        if role not in ROLES:
+            raise ValueError(f"role must be one of: {', '.join(ROLES)}")
         self._db.execute("""
             INSERT INTO session_turns VALUES (?, 1)
             ON CONFLICT(session_id) DO UPDATE SET last_turn = last_turn + 1
@@ -121,21 +109,10 @@ class Store:
         self, session_id: str, messages: Iterable[tuple[str, str]], created_at: str | None = None
     ) -> list[int]:
         """Append role/content pairs atomically in their conversation order."""
-        if not isinstance(session_id, str):
-            raise TypeError("session_id must be a string")
         timestamp = _timestamp(created_at)
-        batch = []
-        for role, content in messages:
-            if not isinstance(role, str):
-                raise TypeError("role must be a string")
-            if not isinstance(content, str):
-                raise TypeError("content must be a string")
-            if role not in ROLES:
-                raise ValueError(f"role must be one of: {', '.join(ROLES)}")
-            batch.append((role, content))
         with self._lock:
             with self._db:
-                ids = [self._insert(session_id, role, content, timestamp) for role, content in batch]
+                ids = [self._insert(session_id, role, content, timestamp) for role, content in messages]
             if ids:
                 self._version += 1
             return ids
@@ -148,32 +125,9 @@ class Store:
                 self._version += 1
             return deleted
 
-    def _vectors(self, model_name: str) -> dict[int, list[float]]:
-        with self._lock:
-            return {
-                message_id: json.loads(vector)
-                for message_id, vector in self._db.execute(
-                    "SELECT message_id, vector FROM message_vectors WHERE model_name = ?",
-                    (model_name,),
-                )
-            }
-
-    def _cache_vectors(self, model_name: str, vectors: Iterable[tuple[int, list[float]]]) -> None:
-        with self._lock, self._db:
-            # A message may have been deleted while its embedding was being computed.
-            self._db.executemany("""
-                INSERT INTO message_vectors (message_id, model_name, vector)
-                SELECT id, ?, ? FROM messages WHERE id = ?
-                ON CONFLICT(model_name, message_id) DO NOTHING
-            """, ((model_name, json.dumps(vector), message_id) for message_id, vector in vectors))
-
     def _export(self) -> list[Message]:
-        # Earlier releases accepted bytes in SQLite text columns.
         return [
-            Message(**{
-                name: value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
-                for name, value in dict(row).items()
-            })
+            Message(**row)
             for row in self._db.execute("SELECT * FROM messages ORDER BY created_at, id")
         ]
 
