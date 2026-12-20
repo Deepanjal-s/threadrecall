@@ -89,9 +89,7 @@ vectors. Each search combines the top `candidates` results from BM25 and a
 brute-force cosine scan using reciprocal rank fusion. The reranker receives
 the combined list, which can contain up to twice `candidates` entries.
 BM25 alone is the default candidate source. The evaluation reports hybrid
-retrieval recall, answer accuracy, and history embedding cost. [Hybrid evaluation](eval/README.md#hybrid-candidates-bge-small--bm25-same-re-ranker-all-479-2026-11-29)
-
-<!-- TODO: Replace relative links with absolute URLs once a public repository exists. -->
+retrieval recall, answer accuracy, and history embedding cost. [Hybrid evaluation](https://github.com/Deepanjal-s/threadrecall/blob/main/eval/README.md#hybrid-candidates-bge-small--bm25-same-re-ranker-all-479-2026-11-29)
 
 ## MCP over stdio
 

@@ -10,4 +10,4 @@
   rank fusion and cache message vectors in SQLite.
 - Optional MCP server over stdio exposes remember, recall, and forget.
 - The checkout includes an Ollama example, a memory-recall-bench adapter, and
-  [evaluation notes](eval/README.md).
+  [evaluation notes](https://github.com/Deepanjal-s/threadrecall/blob/main/eval/README.md).
