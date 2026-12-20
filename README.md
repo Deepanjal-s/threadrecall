@@ -22,6 +22,8 @@ BM25 retrieves up to 30 keyword matches. The optional MiniLM-L-6 cross-encoder r
 
 On 479 LongMemEval questions, the benchmark's top-five configuration reached **66.2% judged answer accuracy** versus **62.0%** for filling the matched 8k budget with the full ranking (53 vs 33 questions; exploratory, unadjusted p=0.04, not significant after correcting for the four comparisons in that sweep). Both arms used the same ranking and kept reply partners. A score-relative cut (`margin=6`) reached 68.3% (61 vs 31 against the full ranking, p=0.002). The benchmark implementation used ai-chat-memory keyword search. [Precision-limited packing results](https://github.com/Deepanjal-s/memory-recall-bench/blob/main/results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu)
 
+This result does not carry over to every dataset. In a preregistered replication on LoCoMo (1,527 questions, same reader), filling the budget scored **64.4%**, against **60.2%** for the six-point window and **57.6%** for the top five. Shortening the LongMemEval histories from about 122k to 10k tokens also reduced the six-point window's lead from 6.3 to 1.3 points. Measure answer accuracy on your own conversations before choosing a cap.
+
 ## Quickstart
 
 ```sh
