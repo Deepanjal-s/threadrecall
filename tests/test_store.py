@@ -4,6 +4,7 @@ from contextlib import closing
 import pytest
 
 from threadrecall import Memory, Store
+from threadrecall.store import _timestamp
 
 
 def test_store_roundtrip(tmp_path):
@@ -101,3 +102,24 @@ def test_store_migrates_legacy_turn_order_and_keeps_possible_gaps(tmp_path):
 def test_sqlite_busy_timeout_is_configured():
     with closing(Store()) as store:
         assert store._db.execute("PRAGMA busy_timeout").fetchone()[0] == 5000
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("2025-01-01", "2025-01-01T00:00:00.000000+00:00"),
+    ("20250101", "2025-01-01T00:00:00.000000+00:00"),
+    ("2025-01-01T10:00", "2025-01-01T10:00:00.000000+00:00"),
+    ("2025-01-01 10:00:00.12Z", "2025-01-01T10:00:00.120000+00:00"),
+    ("2025-01-01T10:00:00,5", "2025-01-01T10:00:00.500000+00:00"),
+    ("2025-01-01T10:00:00.123456789Z", "2025-01-01T10:00:00.123456+00:00"),
+    ("2025-01-01T10:00:00+0530", "2025-01-01T04:30:00.000000+00:00"),
+    ("2025-01-01T10:00:00-08", "2025-01-01T18:00:00.000000+00:00"),
+    ("20250101T100000Z", "2025-01-01T10:00:00.000000+00:00"),
+])
+def test_iso_8601_forms(value, expected):
+    assert _timestamp(value) == expected
+
+
+@pytest.mark.parametrize("value", ["2025-13-01", "2025-01-01T25:00", "2025-0101", "yesterday", ""])
+def test_invalid_timestamps(value):
+    with pytest.raises(ValueError, match="created_at"):
+        _timestamp(value)

@@ -2,6 +2,7 @@
 
 ## 0.1.0
 
+- ISO 8601 timestamps are read the same way on Python 3.10 and later versions.
 - SQLite-backed chat memory with a Python API and CLI for storing, recalling,
   and deleting messages. Existing leanmem databases can still be opened.
 - BM25 keyword recall with reply pairing and dated prompt excerpts. Optional

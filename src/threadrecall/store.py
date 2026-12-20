@@ -1,5 +1,6 @@
 """SQLite storage for message history."""
 import json
+import re
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -8,6 +9,25 @@ from pathlib import Path
 from threading import Lock
 
 ROLES = ("user", "assistant", "system", "tool")
+
+
+# Python 3.10's fromisoformat accepts only part of ISO 8601, so timestamps are put in the form it reads.
+_ISO = re.compile(
+    r"(\d{4})(-?)(\d{2})\2(\d{2})"
+    r"(?:[T ](\d{2})(?::?(\d{2})(?::?(\d{2})(?:[.,](\d+))?)?)?(?:([+-]\d{2}):?(\d{2})?|Z)?)?"
+)
+
+
+def _normalize(value: str) -> str:
+    match = _ISO.fullmatch(value)
+    if match is None:
+        return value
+    year, _, month, day, hour, minute, second, fraction, offset, offset_minute = match.groups()
+    if hour is None:
+        return f"{year}-{month}-{day}"
+    zone = f"{offset}:{offset_minute or '00'}" if offset else "+00:00"  # no zone means UTC
+    fraction = (fraction or "")[:6].ljust(6, "0")
+    return f"{year}-{month}-{day}T{hour}:{minute or '00'}:{second or '00'}.{fraction}{zone}"
 
 
 @dataclass(frozen=True)
@@ -25,9 +45,7 @@ def _timestamp(value: str | None) -> str:
     if value is None:
         return datetime.now(timezone.utc).isoformat(timespec="microseconds")
     try:
-        if value.endswith("Z"):
-            value = value[:-1] + "+00:00"
-        date = datetime.fromisoformat(value)
+        date = datetime.fromisoformat(_normalize(value))
         if date.tzinfo is None:
             date = date.replace(tzinfo=timezone.utc)
         return date.astimezone(timezone.utc).isoformat(timespec="microseconds")
