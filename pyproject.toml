@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "threadrecall"
+name = "threadrecall-memory"
 version = "0.1.0"
 description = "Precision-first long-term memory for small and local LLMs"
 readme = "README.md"

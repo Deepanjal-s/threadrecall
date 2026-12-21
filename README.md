@@ -7,16 +7,16 @@ threadrecall is a precision-first long-term memory layer for small and local LLM
 ## Install from PyPI
 
 ```sh
-pip install threadrecall==0.1.0
+pip install threadrecall-memory==0.1.0
 ```
 
 Choose an extra for the features you need.
 
 | Extra | Install |
 | --- | --- |
-| Sentence Transformers reranking | `pip install "threadrecall[rerank]==0.1.0"` |
-| CPU-only ONNX reranking and embeddings | `pip install "threadrecall[onnx]==0.1.0"` |
-| MCP server | `pip install "threadrecall[mcp]==0.1.0"` |
+| Sentence Transformers reranking | `pip install "threadrecall-memory[rerank]==0.1.0"` |
+| CPU-only ONNX reranking and embeddings | `pip install "threadrecall-memory[onnx]==0.1.0"` |
+| MCP server | `pip install "threadrecall-memory[mcp]==0.1.0"` |
 
 BM25 retrieves up to 30 keyword matches. The optional MiniLM-L-6 cross-encoder re-scores them. Logit-scoring rerankers give user turns a +3 prior unless the query refers to the assistant's earlier output. With keyword search alone, recall selects up to five distinct exchanges. With a logit-scoring reranker, it keeps exchanges within six points of the best score, up to 20. An exchange includes the best matching message and its adjacent user or assistant partner in the same session, when present.
 
@@ -95,7 +95,7 @@ retrieval recall, answer accuracy, and history embedding cost. [Hybrid evaluatio
 
 ## MCP over stdio
 
-Install with `pip install "threadrecall[mcp,rerank]==0.1.0"` in your environment. Add this entry to Claude Desktop's MCP configuration, or use the same command and arguments in an MCP-capable client connected to Ollama. Replace the paths with absolute paths on your machine.
+Install with `pip install "threadrecall-memory[mcp,rerank]==0.1.0"` in your environment. Add this entry to Claude Desktop's MCP configuration, or use the same command and arguments in an MCP-capable client connected to Ollama. Replace the paths with absolute paths on your machine.
 
 ```json
 {
