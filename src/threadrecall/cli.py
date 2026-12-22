@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(memory.remember(args.session_id, args.role, args.content, args.created_at))
             else:
                 print(memory.context(args.query, k=args.k, margin=args.margin))
-    except (ValueError, RuntimeError, sqlite3.OperationalError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.OperationalError) as exc:
         parser.exit(1, f"threadrecall: {exc}\n")
     return 0
 

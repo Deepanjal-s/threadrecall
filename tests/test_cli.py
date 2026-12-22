@@ -68,3 +68,19 @@ def test_cli_reports_sqlite_operational_errors(monkeypatch, capsys):
         cli.main(["recall", "query"])
     assert exc.value.code == 1
     assert capsys.readouterr().err == "threadrecall: database is locked\n"
+
+
+def test_cli_reports_missing_model_files(tmp_path, monkeypatch, capsys):
+    class MissingModel:
+        logit_scale = True
+
+        def score(self, *args):
+            raise FileNotFoundError("model.onnx")
+
+    db = str(tmp_path / "history.sqlite3")
+    monkeypatch.setattr(cli, "make_reranker", lambda name: MissingModel())
+    cli.main(["--db", db, "add", "s1", "user", "I play badminton."])
+    with pytest.raises(SystemExit) as error:
+        cli.main(["--db", db, "--rerank", "recall", "badminton"])
+    assert error.value.code == 1
+    assert "threadrecall: model.onnx" in capsys.readouterr().err

@@ -60,7 +60,7 @@ comparisons against k=5, unadjusted.
 
 | Arm | Any-evidence recall | All-evidence recall | Mean messages | Mean tokens | All fixed/broken vs BM25 k=5 |
 |---|---:|---:|---:|---:|---:|
-| BM25 candidates, k=5 (default) | 92.3% | 77.9% | 10.0 | 2,867 | |
+| BM25 candidates, k=5 | 92.3% | 77.9% | 10.0 | 2,867 | |
 | hybrid, k=5 | 95.6% | 83.3% | 10.0 | 2,851 | 27/1 |
 | hybrid, k=10 | 97.5% | 91.4% | 19.9 | 5,598 | 65/0 |
 | hybrid, margin 6 | 95.6% | 78.7% | 9.1 | 2,519 | 37/33 |
