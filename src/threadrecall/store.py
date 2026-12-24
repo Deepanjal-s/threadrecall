@@ -97,7 +97,9 @@ class Store:
                     CREATE TABLE IF NOT EXISTS imported_chats (
                         source TEXT PRIMARY KEY,
                         session_id TEXT NOT NULL UNIQUE,
-                        digest TEXT NOT NULL
+                        digest TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        complete INTEGER NOT NULL
                     )
                 """)
                 self._db.execute("""
@@ -184,21 +186,24 @@ class Store:
             return ids
 
     def import_chat(
-        self, source: str, title: str, digest: str, turns: Iterable[tuple[str, str, str | None, str, bytes] | None],
+        self, source: str, title: str, digest: str, updated_at: str | None, complete: bool,
+        turns: Iterable[tuple[str, str, str | None, str, bytes] | None],
     ) -> bool:
         """Store an exported chat, or replace the version of an earlier export.
 
         A turn is (role, content, created_at, keywords, digest of the original text), or None for a skipped message,
-        which leaves a gap. Returns False if this version is stored already. Messages added by hand stay, and
-        messages that were deleted do not come back.
+        which leaves a gap. Returns False if this version or a newer one is stored already. Messages added by hand
+        stay, and messages that were deleted do not come back. complete means that all of the text is stored.
         """
+        updated_at = _timestamp(updated_at) if updated_at else ""
         rows = [turn and (*turn[:2], _timestamp(turn[2]), *turn[3:]) for turn in turns]
         with self._lock:
             with self._db:
                 self._db.execute("BEGIN IMMEDIATE")
                 known = self._db.execute(
-                    "SELECT session_id, digest FROM imported_chats WHERE source = ?", (source,)).fetchone()
-                if known and known["digest"] == digest:
+                    "SELECT * FROM imported_chats WHERE source = ?", (source,)).fetchone()
+                if known and (updated_at < known["updated_at"]
+                              or (known["digest"] == digest and known["complete"] >= complete)):
                     return False
                 if known:
                     session_id = known["session_id"]
@@ -223,9 +228,15 @@ class Store:
                         continue
                     message_id = self._insert(session_id, *row[:3])
                     self._db.execute("INSERT INTO imported_messages VALUES (?, ?, ?)", (message_id, *row[3:]))
-                self._db.execute("INSERT OR REPLACE INTO imported_chats VALUES (?, ?, ?)", (source, session_id, digest))
+                self._db.execute("INSERT OR REPLACE INTO imported_chats VALUES (?, ?, ?, ?, ?)",
+                                 (source, session_id, digest, updated_at, complete))
             self._version += 1
             return True
+
+    def complete_chats(self) -> set[str]:
+        """The sources of the imported chats of which all text is stored."""
+        with self._lock:
+            return {row["source"] for row in self._db.execute("SELECT source FROM imported_chats WHERE complete")}
 
     def delete(self, message_id: int) -> bool:
         with self._lock:

@@ -2,7 +2,8 @@
    No page code in here, so the tests and the measurement run exactly this file. */
 (function (root) {
 'use strict';
-const WORD = /[\p{L}\p{N}\p{M}]+/gu;
+/* Accents and vowel signs belong to the word they stand in, the signs that only colour an emoji do not */
+const WORD = /[\p{L}\p{N}](?:[\p{L}\p{N}]|(?=[\u0300-\u1fff\ua800-\uabff])\p{M})*/gu;
 const words = t => t.toLowerCase().match(WORD) || [];
 const count = t => (t.match(WORD) || []).length;
 const tokens = t => Math.ceil(t.length / 4);
@@ -19,8 +20,10 @@ function textOf(m) {
   if (!['text', 'multimodal_text', undefined].includes(c.content_type)) return '';
   return clean((c.parts || []).map(p => typeof p === 'string' ? p : p && typeof p.text === 'string' ? p.text : '').join('\n'));
 }
-/* Takes out what is only decoration: bold marks and the hidden signs of web sources */
-const clean = t => t.replace(/\ue200[^\ue201]*\ue201/g, '').replace(/【[^】\n]*†[^】\n]*】/g, '').replace(/\*\*/g, '').trim();
+/* Takes out what is only decoration: bold marks and the hidden signs of web sources. Half an emoji cannot be saved. */
+const clean = t => t.replace(/\p{Cs}/gu, '\ufffd').replace(/\ue200[^\ue201]*\ue201/g, '').replace(/【[^】\n]*†[^】\n]*】/g, '').replace(/\*\*/g, '').trim();
+/* A photo or a file without a word keeps its place in the chat, otherwise the replies around it would look like one */
+const named = list => (list || []).map(f => f && (f.name || f.file_name)).filter(Boolean).map(n => `[${n}]`).join(' ');
 /* ChatGPT keeps every edited or repeated version. We follow only the version you saw last. */
 function fromChatGPT(c) {
   const map = c.mapping || {}, path = [], seen = new Set();
@@ -28,14 +31,17 @@ function fromChatGPT(c) {
   if (!id) { id = Object.keys(map).find(k => !(map[k].parent in map)); for (let kids; id && (kids = (map[id].children || []).filter(k => k in map && !seen.has(k))).length;) { seen.add(id); id = kids[kids.length - 1]; } seen.clear(); }
   for (; id in map && !seen.has(id); id = map[id].parent) { seen.add(id); path.push(map[id].message); }
   const messages = path.reverse().filter(m => m && ['user', 'assistant'].includes(m.author && m.author.role) && !(m.metadata && m.metadata.is_visually_hidden_from_conversation) && (!m.recipient || m.recipient === 'all'))
-    .map(m => ({ role: m.author.role, text: textOf(m), at: when(m.create_time) }));
-  return { id: String(c.conversation_id || c.id), title: c.title || 'No title', at: when(c.create_time), messages };
+    .map(m => ({ role: m.author.role, at: when(m.create_time), text: textOf(m) || (m.author.role !== 'user' ? '' : named((m.metadata || {}).attachments) || ((m.content || {}).content_type === 'multimodal_text' ? '[image]' : '')) }));
+  return { id: String(c.conversation_id || c.id), title: clean(c.title || '') || 'No title', at: when(c.create_time), messages };
 }
 function fromClaude(c) {
-  return { id: String(c.uuid), title: c.name || 'No title', at: when(c.created_at), messages: c.chat_messages.map(m => ({
+  /* Claude turns a long text that you paste into an attachment */
+  const pasted = m => (m.attachments || []).map(a => a && a.extracted_content).filter(Boolean).join('\n');
+  return { id: String(c.uuid), title: clean(c.name || '') || 'No title', at: when(c.created_at), messages: c.chat_messages.map(m => ({
     role: m.sender === 'human' ? 'user' : 'assistant', at: when(m.created_at),
-    text: clean((m.content || []).filter(p => p.type === 'text').map(p => p.text).join('\n') || m.text || '') })) };
+    text: clean([(m.content || []).filter(p => p.type === 'text').map(p => p.text).join('\n') || m.text || '', pasted(m)].filter(Boolean).join('\n')) || (m.sender === 'human' ? named([...(m.attachments || []), ...(m.files || [])]) : '') })) };
 }
+const old = (a, b) => (a.at || '') < (b.at || '') ? -1 : 1;
 /* Accepts the parsed conversations.json of ChatGPT or Claude. One reply can come in several parts: join them. */
 function readChats(json) {
   const list = Array.isArray(json) ? json : json && Array.isArray(json.conversations) ? json.conversations : null;
@@ -48,7 +54,7 @@ function readChats(json) {
     if (chat.messages.length) chats.push(chat);
   }
   if (!chats.length) throw new Error('No chats found in this file. Is it a ChatGPT or Claude export?');
-  return chats.sort((a, b) => (a.at || '') < (b.at || '') ? -1 : 1);
+  return chats.sort(old);
 }
 
 /* Reads only the files we need out of a ZIP, without loading the rest (pictures, voice) */
@@ -98,63 +104,86 @@ async function readFiles(files, say = () => {}) {
 }
 
 /* ---------- 2. Decide what to store ---------- */
-const FIRST = /(?<![\p{L}\p{N}])(?:i|i['’]m|i['’]ve|i['’]d|i['’]ll|my|me|mine|we|we['’]re|we['’]ve|our|us|myself|mera|meri|mere|mujhe|mujhko|hum|hamara|hamari|hamare|humein|मैं|मेरा|मेरी|मेरे|मुझे|हम|हमारा|हमारी|हमारे)(?![\p{L}\p{N}\p{M}])/iu;
-/* Here "me" or "I" only makes a request. What is left after taking these out is about the person. */
-const ASK = /\b(?:(?:can|could|would|will) (?:you|u)(?: please)? \w+ (?:me|us)|(?:please )?(?:help|give|tell|show|write|send|explain to|teach|provide|suggest|let|find|make|create|generate|recommend|get) (?:me|us)|i (?:want|need|would like|['’]d like) you to|i(?: would|['’]d) like (?:to know|to ask|some)|i want to know|(?:can|could|may|should|do|must|will|would) (?:i|we)|how (?:can|do|should|to|would|could) (?:i|we)|(?:what|which|where|when|why|if) (?:\w+ )?(?:i|we)|act as (?:my|a)|you are my|my (?:first|next) (?:request|question|prompt|sentence|command|suggestion request))\b/gi;
-const EMPTY = new Set("ok okay k kk yes yeah yep yup no nope sure thanks thank you u thx ty great good nice cool perfect awesome wow hi hello hey continue go on ahead more next again done please pls plz so much very a lot that s it is the this got understood right correct exactly bye lol haha hmm welcome re".split(' '));
+/* What the person writes up to `mine` words, short replies up to `reply` words, long replies as an outline:
+   `item` words of every list point, `most` words together, and up to `keys` rare words for the search.
+   A short answer, up to `answer` words, is stored with the question of the AI: "yes" alone says nothing. */
+const SET = { mine: 400, reply: 25, item: 6, share: .35, most: 60, keys: 25, answer: 10 };
+const POLITE = new Set('thanks thank thx ty hi hello hey bye ok okay k kk great nice cool perfect awesome wow lol haha hmm welcome got understood'.split(' '));
+const ORDER = new Set('yes yeah yep yup no nope sure continue go on ahead more next again please pls plz'.split(' '));
+const FILL = new Set('you u good so much very a lot that s it is the this right correct exactly done re'.split(' '));
 /* Small talk: a few words, and none of them says anything */
-const small = t => { if (t.length > 90) return false; const w = words(t); return w.length > 0 && w.every(x => EMPTY.has(x)); };
+const small = t => { if (t.length > 90) return false; const w = words(t); return w.length > 0 && w.every(x => POLITE.has(x) || ORDER.has(x) || FILL.has(x)); };
+/* "Thanks!" or "ok", but not "yes" or "continue": the reply to those can hold something new */
+const polite = t => { const w = words(t); return small(t) && w.some(x => POLITE.has(x)) && !w.some(x => ORDER.has(x)); };
+/* The questions at the end of a reply. Offers such as "Would you like a table?" ask nothing about the person. */
+const OFFER = /^["“”']|\b(?:i|me|my|would you like|do you want|want to|is there anything|any (?:\w+ )?questions|(?:assist|help) you|that sound|make sense|ready)\b/i;
+const questions = t => t.trim().split(/\s*\n\s*/).slice(-3).flatMap(l => l.replace(LIST, '$1').split(/(?<=[.!?])\s+/)).filter(s => s.endsWith('?') && count(s) <= 30 && !OFFER.test(s)).slice(-3).join(' ');
 const COMMON = new Set('a an the of to in on at for and or but is are was were be it its that this with as by from do does did has have had what which who when where how why can could would will about there they he she not no so if any some you your i my me we'.split(' '));
-const personal = t => FIRST.test(t.replace(ASK, ' '));
-const english = t => { const w = words(t); return !w.length || w.filter(x => COMMON.has(x)).length / w.length >= .15; };
-const head = (t, n) => { const m = [...t.matchAll(/\S+/g)]; return m.length <= n ? t : t.slice(0, m[n - 1].index + m[n - 1][0].length); };
+const head = (t, n) => { const m = [...t.matchAll(/\S+/g)]; return m.length <= n ? t : t.slice(0, m[n - 1].index + m[n - 1][0].length) + '…'; };
 const LIST = /^(?:[-*•]|\d+[.)])\s+(.*)/;
-/* The first sentence of a reply, then the first words of every list item and heading. Code is left out. */
-function gist(t, item = 6, cap = Math.min(60, Math.max(15, Math.ceil(count(t) * .35)))) {
-  const out = []; let first = true, code = false;
+/* The first sentence of a reply, then the first words of every list point, heading and piece of code */
+function gist(t) {
+  const out = []; let first = true, code = 0;
   for (const raw of t.split('\n')) {
     const line = raw.trim();
-    if (line.startsWith('```')) { code = !code; continue; }
-    if (!line || code) continue;
+    if (line.startsWith('```')) { code = code ? 0 : 1; continue; }
+    if (!line || code > 1) continue;
+    if (code) { code = 2; out.push(head(line, SET.item)); continue; }
     const m = line.match(LIST);
-    if (m) out.push(head(m[1], item));
+    if (m) out.push(head(m[1], SET.item));
     else if (first) { out.push(line.split(/(?<=[.!?])\s+/)[0]); first = false; }
-    else if (line.endsWith(':') || line.startsWith('#')) out.push(head(line, item));
+    else if (line.endsWith(':') || line.startsWith('#')) out.push(head(line, SET.item));
   }
-  return head(out.join('\n'), cap);
+  return head(out.join('\n'), Math.min(SET.most, Math.max(SET.reply, Math.ceil(count(t) * SET.share)))).replace(/……$/, '…');
 }
-/* full = keep the text, short = keep a small part, skip = keep nothing. before = the message that this one answers */
-function decide(role, text, before = '') {
-  if (small(text) || role !== 'user' && before && small(before) && count(text) <= 25) return { how: 'skip', why: 'small', kept: '' };
+/* full = keep the text, short = keep a part, skip = keep nothing. before = the message before this one */
+function decide(role, text, before = null) {
+  const full = why => ({ how: 'full', why, kept: text }), skip = { how: 'skip', why: 'small', kept: '' };
   if (role === 'user') {
-    const mine = personal(text) || !english(text), kept = head(text, mine ? 400 : 25);
-    return { how: kept.length < text.length ? 'short' : 'full', why: mine ? 'mine' : kept.length < text.length ? 'topic' : 'all', kept };
+    const q = before && before.role !== 'user' && !polite(text) && !text.endsWith('?') && count(text) <= SET.answer ? questions(before.text) : '';
+    if (q) return { how: 'full', why: 'answer', kept: `(${q}) ${text}` };
+    if (small(text)) return skip;
+    const kept = head(text, SET.mine);
+    return kept === text ? full('mine') : { how: 'short', why: 'mine', kept };
   }
-  const kept = gist(text) || head(text, 25);
-  return kept.length >= text.length ? { how: 'full', why: 'all', kept: text } : { how: 'short', why: 'gist', kept };
+  if (count(text) <= SET.reply) return (before && before.role === 'user' ? polite(before.text) : small(text)) ? skip : full('all');
+  const kept = gist(text) || head(text, SET.reply);
+  return kept.length >= text.length ? full('all') : { how: 'short', why: 'gist', kept };
 }
 
 /* ---------- 3. Build the memory ---------- */
-const REPLY = .5, KEYS = 25;
-const stored = m => m.how === 'full' ? m.size : Math.min(m.size, m.kept.length + m.keys.join(' ').length);
+const REPLY = .5;
+const stored = m => m.how === 'skip' ? 0 : m.why === 'answer' ? m.kept.length : m.how === 'full' ? m.size : Math.min(m.size, m.kept.length + m.keys.join(' ').length);
 /* Writes into the message what is stored of it. own is what the person decided: "full", "skip" or nothing. */
-function mark(c, i, own, df, same = repeated(c, i), bag = words(c.messages[i].text)) {
-  const m = c.messages[i], before = i ? c.messages[i - 1] : null;
-  const d = own === 'skip' ? { how: 'skip', why: 'you', kept: '' } : own === 'full' ? { how: 'full', why: 'you', kept: m.text } : same ? { how: 'skip', why: 'again', kept: '' } : decide(m.role, m.text, before && before.role === 'user' ? before.text : '');
+function mark(c, i, own, df, said = new Set(c.messages.slice(0, i).map((_, k) => line(c, k))), bag = words(c.messages[i].text)) {
+  const m = c.messages[i], rule = decide(m.role, m.text, c.messages[i - 1]), says = line(c, i, rule);
+  const d = own ? { how: own, why: 'you', kept: own === 'full' ? m.text : '' } : says && said.has(says) ? { how: 'skip', why: 'again', kept: '' } : rule;
+  said.add(says);
   m.how = d.how; m.why = d.why; m.kept = d.kept; m.keys = []; m.size = m.text.length;
   if (d.how !== 'short') return;
   /* Rare words of the part that is left out: they cost little and make it possible to find the message. */
   const has = new Set(words(d.kept).map(stem));
-  m.keys = [...new Set(bag)].filter(w => letters(w) > 2 && !has.has(stem(w))).sort((a, b) => df.get(a) - df.get(b) || letters(b) - letters(a) || (a < b ? -1 : 1)).slice(0, Math.min(KEYS, Math.ceil((bag.length - count(d.kept)) / 4)));
+  m.keys = [...new Set(bag)].filter(w => letters(w) > 2 && !has.has(stem(w))).sort((a, b) => df.get(a) - df.get(b) || letters(b) - letters(a) || (a < b ? -1 : 1)).slice(0, Math.min(SET.keys, Math.ceil((bag.length - count(d.kept)) / 4)));
 }
-const repeated = (c, i) => c.messages[i].role === 'user' && c.messages.slice(0, i).some(m => m.role === 'user' && m.text === c.messages[i].text);
-/* choice holds what the person decided: {"chat:number": "full" or "skip"} */
-function sift(chats, choice = {}) {
-  const df = new Map(), bags = []; let n = 0;
+/* What a message of the person says, to find one that was sent twice. "Yes" can answer two different questions. */
+function line(c, i, rule) {
+  const m = c.messages[i]; if (m.role !== 'user') return ''; const d = rule || decide(m.role, m.text, c.messages[i - 1]);
+  return d.how === 'skip' ? '' : d.why === 'answer' ? d.kept : m.text;
+}
+/* A decision of the person belongs to a message and not to its place, because a chat can change in a later export */
+function ident(c, i) {
+  const { role, text } = c.messages[i], nth = c.messages.slice(0, i).filter(m => m.role === role && m.text === text).length;
+  let a = 0xdeadbeef ^ nth, b = 0x41c6ce57 ^ nth; for (let k = 0; k < text.length; k++) { const x = text.charCodeAt(k); a = Math.imul(a ^ x, 2654435761); b = Math.imul(b ^ x, 1597334677); }
+  return `${c.id}:${role[0]}${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+/* own(chat, number) tells what the person decided: "full", "skip" or nothing. A chat of an earlier visit has no text, it stays as it is. */
+const bare = c => c.messages[0].text === undefined;
+function sift(all, own = () => null) {
+  const df = new Map(), bags = [], chats = all.filter(c => !bare(c)); let n = 0;
   for (const c of chats) for (const m of c.messages) { const w = words(m.text); bags.push(w); for (const x of new Set(w)) df.set(x, (df.get(x) || 0) + 1); }
   for (const c of chats) {
-    const before = new Set();
-    c.messages.forEach((m, i) => { mark(c, i, choice[c.id + ':' + i], df, m.role === 'user' && before.has(m.text), bags[n++]); if (m.role === 'user') before.add(m.text); });
+    const said = new Set();
+    c.messages.forEach((m, i) => mark(c, i, own(c, i), df, said, bags[n++]));
   }
   return df;
 }
@@ -162,7 +191,7 @@ function total(chats) {
   const sum = { chats: chats.length, messages: 0, all: 0, kept: 0, full: 0, short: 0, skip: 0, why: {} };
   for (const c of chats) for (const m of c.messages) {
     const size = stored(m), w = sum.why[m.why] ||= { n: 0, all: 0, kept: 0 };
-    sum.messages++; sum[m.how]++; sum.all += m.size; sum.kept += size; w.n++; w.all += m.size; w.kept += size;
+    sum.messages++; sum[m.how]++; sum.all += m.size; sum.kept += size; w.n++; w.all += m.size; w.kept += Math.min(m.size, size);
   }
   return sum;
 }
@@ -182,7 +211,7 @@ function index(chats) {
   });
   return { docs, post, avg: total / (docs.length || 1) };
 }
-const build = (chats, choice) => { const df = sift(chats, choice); return { chats, df, sum: total(chats), ...index(chats) }; };
+const build = (chats, own) => { const df = sift(chats, own); return { chats, df, sum: total(chats), ...index(chats) }; };
 
 /* ---------- 4. Search, and fill a small prompt ---------- */
 const WEAK = .3, STRONG = .6; // share of the best score: below the first a match is dropped, above the second it is shown first
@@ -212,7 +241,7 @@ function pack(mem, hits, budget = 1000, open = false) {
   const add = (f, l, cut) => {
     if (left < 8 || taken.has(l)) return;
     const head = used.has(f) ? 0 : tokens(label(f.chat, f.lines[0].m)), room = left - head;
-    if (tokens(said(l)) > room) { if (!cut || room < 20) return; l.text = l.text.slice(0, room * 4 - 4).replace(/[\ud800-\udbff]$/, ''); }
+    if (tokens(said(l)) > room) { if (!cut || room < 20) return; l.text = l.text.slice(0, room * 4 - 5).replace(/[\ud800-\udbff]$/, '') + '…'; }
     left -= head + tokens(said(l)); taken.add(l); used.add(f);
   };
   for (const f of all.slice(0, 1)) for (const l of f.lines) if (open || !theirs(l) || tokens(l.text) <= budget / 3) add(f, l, true);
@@ -233,7 +262,7 @@ function pieces(m) {
   if (m.how !== 'short') return [[m.text, m.how === 'full' ? 1 : 0]];
   const out = [], keys = new Set(m.keys); let at = 0; const push = (s, k) => { if (s) out.push([s, k]); };
   const rest = s => { let p = 0; for (const w of s.matchAll(WORD)) if (keys.delete(w[0].toLowerCase())) { push(s.slice(p, w.index), 0); push(w[0], 2); p = w.index + w[0].length; } push(s.slice(p), 0); };
-  for (const line of m.kept.split('\n')) { const i = m.text.indexOf(line, at); if (!line || i < 0) continue; rest(m.text.slice(at, i)); push(line, 1); at = i + line.length; }
+  for (const part of m.kept.split('\n')) { const line = part.replace(/…$/, ''), i = m.text.indexOf(line, at); if (!line || i < 0) continue; rest(m.text.slice(at, i)); push(line, 1); at = i + line.length; }
   rest(m.text.slice(at)); return out;
 }
 /* Marks the words of the question in a text: [text, 1 = asked for] */
@@ -243,30 +272,41 @@ function lit(text, ask) {
   if (p < text.length) out.push([text.slice(p), 0]); return out;
 }
 function engine() {
-  let mem, choice = {}, name = '', own = false, full = true;
-  const load = (chats, n, o) => { name = n; own = o; full = true; mem = build(chats, o ? choice : {}); return view(); };
-  const view = () => ({ name, own, full, sum: mem.sum, chats: mem.chats.map(c => ({ title: c.title, at: c.at, messages: c.messages.map(m => ({ me: m.role === 'user', how: m.how, size: m.size, stored: stored(m), at: m.at || c.at })) })) });
+  let mem, choice = {}, file = '', own = false;
+  const full = c => !bare(c), chosen = (c, i) => { for (const _ in choice) return choice[ident(c, i)]; };
+  const view = () => ({ name: file, own, full: mem.chats.every(full), sum: mem.sum, chats: mem.chats.map(c => ({ title: c.title, at: c.at, messages: c.messages.map(m => ({ me: m.role === 'user', how: m.how, size: m.size, stored: Math.min(m.size, stored(m)), at: m.at || c.at })) })) });
+  const last = c => c.messages.reduce((t, m) => m.at && m.at > t ? m.at : t, c.at || '');
+  /* Adds chats to those that are here. Of two versions of one chat the newer one stays. */
+  function join(fresh) {
+    const all = new Map((own ? mem.chats : []).map(c => [c.id, c])), news = { added: 0, changed: 0 };
+    for (const c of fresh) {
+      const was = all.get(c.id); if (was && last(was) > last(c)) continue;
+      if (!was) news.added++; else if (last(was) < last(c) || was.messages.length !== c.messages.length) news.changed++;
+      all.set(c.id, c);
+    }
+    own = true; mem = build([...all.values()].sort(old), chosen); return { ...view(), news };
+  }
   return {
-    sample: chats => { choice = {}; return load(structuredClone(chats), '', false); },
-    async open(files, say = () => {}) { const chats = await readFiles(files, say); say(`Marking what to store in ${chats.length} chats`); return load(chats, files.map(f => f.name).join(', '), true); },
+    sample(chats) { choice = {}; own = false; file = ''; mem = build(structuredClone(chats)); return view(); },
+    async open(files, say = () => {}) { const chats = await readFiles(files, say); say(`Marking what to store in ${chats.length} chats`); if (!own) choice = {}; file = files.map(f => f.name).join(', '); return join(chats); },
     /* What stays in the browser: only what is stored, not the export */
-    save: () => ({ v: 1, name, choice, chats: mem.chats.map(c => [c.id, c.title, c.at, c.messages.map(m => [m.role === 'user' ? 1 : 0, m.at, m.how, m.why, m.size, m.kept, m.keys])]) }),
+    save: () => ({ v: 2, name: file, choice, chats: mem.chats.map(c => [c.id, c.title, c.at, c.messages.map(m => [m.role === 'user' ? 1 : 0, m.at, m.how, m.why, m.size, m.kept, m.keys])]) }),
     restore(r) {
-      const chats = r.chats.map(([id, title, at, ms]) => ({ id, title, at, messages: ms.map(([me, at, how, why, size, kept, keys]) => ({ role: me ? 'user' : 'assistant', at, how, why, size, kept, keys })) }));
-      choice = r.choice || {}; name = r.name; own = true; full = false; mem = { chats, sum: total(chats), ...index(chats) }; return view();
+      const chats = r.chats.map(([id, title, at, ms]) => ({ id, title, at, messages: ms.map(([me, at, how, why, size, kept, keys]) => ({ role: me ? 'user' : 'assistant', at, how, why: why === 'topic' ? 'mine' : why, size, kept, keys })) }));
+      choice = r.choice || {}; file = r.name; own = true; mem = build(chats, chosen); return view();
     },
-    chat: i => ({ title: mem.chats[i].title, at: mem.chats[i].at, full, messages: mem.chats[i].messages.map(m => ({ me: m.role === 'user', how: m.how, why: m.why, size: m.size, stored: stored(m), parts: pieces(m) })) }),
+    chat: i => ({ title: mem.chats[i].title, at: mem.chats[i].at, full: full(mem.chats[i]), messages: mem.chats[i].messages.map(m => ({ me: m.role === 'user', how: m.how, why: m.why, size: m.size, stored: Math.min(m.size, stored(m)), parts: pieces(m) })) }),
     set(i, j, how) {
-      const c = mem.chats[i], key = c.id + ':' + j; if (how) choice[key] = how; else delete choice[key];
+      const c = mem.chats[i]; if (bare(c)) return view(); const key = ident(c, j); if (how) choice[key] = how; else delete choice[key];
       mark(c, j, how, mem.df); mem = { ...mem, sum: total(mem.chats), ...index(mem.chats) }; return view();
     },
     ask(q, budget = 1000) {
-      const hits = search(mem, q), asked = asksForReply(q), found = pack(mem, hits, budget, asked && full), text = found.length ? prompt(found, q) : '', ask = terms(q);
+      const hits = search(mem, q), asked = asksForReply(q), found = pack(mem, hits, budget, asked), text = found.length ? prompt(found, q) : '', ask = terms(q);
       let left = budget, whole = 0; for (const f of found) { left -= f.hit.at.reduce((s, x) => s + Math.ceil(f.chat.messages[x].size / 4), 0); if (left < 0) break; whole++; }
-      return { q, budget, theirs: asked, full, hits: hits.length, whole, prompt: text, tokens: tokens(text), found: found.map(f => ({ weak: f.hit.score < STRONG * hits[0].score, chat: f.hit.chat, title: f.chat.title, at: f.lines[0].m.at || f.chat.at, lines: f.lines.map(l => ({ x: l.x, me: l.m.role === 'user', cut: l.text.length < l.m.size, parts: lit(l.text, ask) })) })) };
+      return { q, budget, theirs: asked, full: found.every(f => full(f.chat)), hits: hits.length, whole, prompt: text, tokens: tokens(text), found: found.map(f => ({ weak: f.hit.score < STRONG * hits[0].score, chat: f.hit.chat, title: f.chat.title, at: f.lines[0].m.at || f.chat.at, lines: f.lines.map(l => ({ x: l.x, me: l.m.role === 'user', cut: l.text.length < l.m.size, parts: lit(l.text, ask) })) })) };
     },
   };
 }
-const api = { words, stem, count, tokens, clean, unzip, readFiles, readChats, decide, gist, personal, build, search, pack, prompt, asksForReply, pieces, engine };
+const api = { words, stem, count, tokens, clean, unzip, readFiles, readChats, decide, gist, SET, questions, small, polite, build, search, pack, prompt, asksForReply, pieces, engine };
 if (typeof module !== 'undefined') module.exports = api; else root.Memory = api;
 })(this);

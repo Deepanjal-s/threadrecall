@@ -35,19 +35,24 @@ threadrecall --db chat.sqlite3 import chatgpt-export.zip
 threadrecall --db chat.sqlite3 recall "Which train did I book?" --tokens 1000
 ```
 
-A chat history is mostly long replies, and later questions rarely need them word for word. The import decides for every message what
-the memory needs:
+A chat history is mostly long replies, and later questions rarely need them word for word. What you wrote yourself is only
+about an eighth of the text, but it holds almost everything that is asked later. So the import stores:
 
 | Message | What is stored |
 | --- | --- |
-| You say something about yourself, your plans or your work | all of it, up to 400 words |
-| You ask a general question | the first 25 words |
-| The AI replies | an outline: the first sentence and the start of every list item, without code, plus up to 25 rare words that only the search uses |
-| Small talk, or a message you sent twice in the same chat | nothing |
+| What you write | all of it, up to 400 words |
+| A short answer of yours, such as "yes" | the answer together with the question of the AI |
+| A long reply of the AI | an outline of up to 60 words: the first sentence and the start of the list items, headings and code. Up to 25 rare words are added for the search only |
+| A reply of up to 25 words | all of it |
+| Small talk, or a message that you sent twice in the same chat | nothing |
 
-Import a newer export whenever you like: only the chats that changed are read again, and messages you added yourself stay.
-`--everything` stores all text. `--tokens` fills the given space with the best match first, then your own messages, then
-the replies, because your messages are short and hold most of the facts. In Python the same is `Memory(...).import_chats("chatgpt-export.zip")`.
+Import a newer export whenever you like. Only the chats that changed are read again, an older export removes nothing, and
+messages that you added or deleted yourself stay that way. If you edited a message in the chat, its last version counts.
+Pictures, files and canvas documents are not read. `--everything` stores the messages in full, and a chat that was stored
+like this stays complete.
+
+`--tokens` fills the given space with the best match first, then your own messages, then the replies. In Python the same is
+`Memory(...).import_chats("chatgpt-export.zip")` and `memory.context(question, max_tokens=1000)`.
 
 **What it costs and what it brings.** On 359 questions of LongMemEval that were not used to choose the settings, the import stores
 **35% of the text**, and for 94 of 100 questions the answer is still in the memory. With `--tokens 1000` the prompt holds

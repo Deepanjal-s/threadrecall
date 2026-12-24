@@ -2,6 +2,7 @@
 import json
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Any
 _CHATS_FILE = re.compile(r"(?:^|/)conversations(?:-\d+)?\.json$", re.I)
 # Bold marks and the hidden signs of web sources are decoration.
 _DECORATION = re.compile("\ue200[^\ue201]*\ue201|【[^】\n]*†[^】\n]*】|\\*\\*")
+_HALF_LETTER = re.compile("[\ud800-\udfff]")  # half an emoji cannot be saved
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,11 @@ class Chat:
     created_at: str | None
     turns: tuple[Turn, ...]
 
+    @property
+    def updated_at(self) -> str | None:
+        """When the last message was written. It tells which of two versions is the newer one."""
+        return max((turn.created_at for turn in self.turns if turn.created_at), default=self.created_at)
+
 
 def _time(value: Any) -> str | None:
     if isinstance(value, (int, float)):
@@ -38,7 +45,18 @@ def _time(value: Any) -> str | None:
 
 def _text(parts: Any) -> str:
     texts = (part if isinstance(part, str) else part.get("text") if isinstance(part, dict) else "" for part in parts or ())
-    return _DECORATION.sub("", "\n".join(text if isinstance(text, str) else "" for text in texts)).strip()
+    text = "\n".join(text if isinstance(text, str) else "" for text in texts)
+    return _DECORATION.sub("", _HALF_LETTER.sub("\ufffd", text)).strip()
+
+
+def _id(value: Any) -> str:
+    return _HALF_LETTER.sub("\ufffd", str(value))
+
+
+def _names(files: Any) -> str:
+    """A photo or a file without a word keeps its place, otherwise the replies around it would look like one."""
+    names = [file.get("name") or file.get("file_name") for file in files or () if isinstance(file, dict)]
+    return " ".join(f"[{_text([name])}]" for name in names if name)
 
 
 def _chatgpt_path(chat: dict) -> list[dict]:
@@ -66,21 +84,30 @@ def _chatgpt(chat: dict) -> Chat:
     turns = []
     for message in _chatgpt_path(chat):
         role, content = (message.get("author") or {}).get("role"), message.get("content") or {}
-        hidden = (message.get("metadata") or {}).get("is_visually_hidden_from_conversation")
-        if role in ("user", "assistant") and not hidden and message.get("recipient") in (None, "", "all") \
-                and content.get("content_type") in (None, "text", "multimodal_text"):
-            turns.append(Turn(role, _text(content.get("parts")), _time(message.get("create_time"))))
-    return Chat(str(chat.get("conversation_id") or chat.get("id")), chat.get("title") or "No title",
+        kind, metadata = content.get("content_type"), message.get("metadata") or {}
+        if role in ("user", "assistant") and not metadata.get("is_visually_hidden_from_conversation") \
+                and message.get("recipient") in (None, "", "all") and kind in (None, "text", "multimodal_text"):
+            text = _text(content.get("parts"))
+            if not text and role == "user":
+                text = _names(metadata.get("attachments")) or ("[image]" if kind == "multimodal_text" else "")
+            turns.append(Turn(role, text, _time(message.get("create_time"))))
+    return Chat(_id(chat.get("conversation_id") or chat.get("id")), _text([chat.get("title")]) or "No title",
                 _time(chat.get("create_time")), tuple(turns))
 
 
 def _claude(chat: dict) -> Chat:
     turns = []
     for message in chat["chat_messages"]:
+        role = "user" if message.get("sender") == "human" else "assistant"
         parts = [part.get("text") for part in message.get("content") or () if part.get("type") == "text"]
-        turns.append(Turn("user" if message.get("sender") == "human" else "assistant",
-                          _text(parts) or _text([message.get("text")]), _time(message.get("created_at"))))
-    return Chat(str(chat.get("uuid")), chat.get("name") or "No title", _time(chat.get("created_at")), tuple(turns))
+        attached = [file for file in message.get("attachments") or () if isinstance(file, dict)]
+        # Claude turns a long text that was pasted into an attachment.
+        pasted = [file["extracted_content"] for file in attached if file.get("extracted_content")]
+        text = _text([_text(parts) or _text([message.get("text")]), *pasted])
+        if not text and role == "user":
+            text = _names([*attached, *(message.get("files") or ())])
+        turns.append(Turn(role, text, _time(message.get("created_at"))))
+    return Chat(_id(chat.get("uuid")), _text([chat.get("name")]) or "No title", _time(chat.get("created_at")), tuple(turns))
 
 
 def _join_replies(chat: Chat) -> Chat:
@@ -108,12 +135,17 @@ def _load(text: str | bytes) -> list:
 
 def read_export(path: str | Path) -> list[Chat]:
     """Read the ZIP file, or the conversations.json inside it, and return the chats from old to new."""
-    if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as archive:
-            names = sorted(name for name in archive.namelist() if _CHATS_FILE.search(name))
-            if not names:
-                raise ValueError("there is no conversations.json in this ZIP file")
-            raw = [chat for name in names for chat in _load(archive.read(name))]
+    with open(path, "rb") as file:
+        zipped = file.read(2) == b"PK"
+    if zipped:
+        try:
+            with zipfile.ZipFile(path) as archive:
+                names = sorted(name for name in archive.namelist() if _CHATS_FILE.search(name))
+                if not names:
+                    raise ValueError("there is no conversations.json in this ZIP file")
+                raw = [chat for name in names for chat in _load(archive.read(name))]
+        except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
+            raise ValueError("this ZIP file is damaged or not complete: please download it again") from exc
     else:
         raw = _load(Path(path).read_bytes())
     chats = []

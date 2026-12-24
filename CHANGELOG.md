@@ -3,8 +3,9 @@
 ## Unreleased
 
 - `threadrecall import` reads a ChatGPT or Claude export and stores what helps
-  later: your own words in full, long replies as an outline, no small talk.
-  Importing a newer export only touches the chats that changed.
+  later: your own words in full, a short answer with its question, long replies
+  as an outline, no small talk. Importing a newer export only touches the chats
+  that changed, and an older one removes nothing.
 - `--tokens` and `max_tokens` fill a given space with the best exchanges.
 - A page in `web/` does the same in the browser and shows every decision.
 

@@ -68,6 +68,25 @@ def test_leaves_out_hidden_steps_and_joins_the_reply(tmp_path):
     assert texts(read_export(path)[0]) == [("user", "Plot it"), ("assistant", "I start.\nDone, see above.")]
 
 
+def test_a_photo_or_a_pasted_text_keeps_its_place(tmp_path):
+    chat = chatgpt(turns=[("user", "What cream helps?"), ("assistant", "Use a plain cream."), ("user", ""),
+                          ("assistant", "This looks like ringworm."), ("user", "")])
+    chat["mapping"]["n2"]["message"]["content"] = {"content_type": "multimodal_text", "parts": [{"asset_pointer": "x"}]}
+    chat["mapping"]["n4"]["message"]["metadata"] = {"attachments": [{"name": "blood test.pdf"}]}
+    path = tmp_path / "conversations.json"
+    path.write_text(json.dumps([chat]), encoding="utf-8")
+    assert [text for _, text in texts(read_export(path)[0])] == [
+        "What cream helps?", "Use a plain cream.", "[image]", "This looks like ringworm.", "[blood test.pdf]"]
+
+    messages = [{"sender": "human", "text": "Check this", "attachments": [{"file_name": "", "extracted_content": "My name is Asha."}]},
+                {"sender": "assistant", "text": "Fine."},
+                {"sender": "human", "text": "", "attachments": [{"file_name": "a.txt", "extracted_content": "I live in Kochi."}]},
+                {"sender": "assistant", "text": "Better."}, {"sender": "human", "text": "", "files": [{"file_name": "x.png"}]}]
+    path.write_text(json.dumps([{"uuid": "u1", "name": "Skin", "chat_messages": messages}]), encoding="utf-8")
+    assert [text for _, text in texts(read_export(path)[0])] == [
+        "Check this\nMy name is Asha.", "Fine.", "I live in Kochi.", "Better.", "[x.png]"]
+
+
 def test_a_loop_in_the_tree_ends(tmp_path):
     chat = chatgpt()
     chat["mapping"]["root"]["parent"] = "n1"

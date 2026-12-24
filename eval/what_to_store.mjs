@@ -13,7 +13,7 @@ if (!isMainThread) {
   const one = q => {
     const groups = new Map(), read = () => q.sessions.map((s, i) => ({ id: String(i), title: '', at: null, messages: s.map((t, j) => ({ role: t.role, text: M.clean(t.content), at: null, key: i + ':' + j, needed: !!t.has_answer })) })), chats = read();
     chats.forEach((c, i) => c.messages.forEach(m => { if (m.needed) groups.set(q.ids[i], [...(groups.get(q.ids[i]) || []), m.key]); }));
-    const all = M.build(chats, Object.fromEntries(chats.flatMap(c => c.messages.map((m, i) => [c.id + ':' + i, 'full'])))), rule = M.build(read()), open = M.asksForReply(q.question);
+    const all = M.build(chats, () => 'full'), rule = M.build(read()), open = M.asksForReply(q.question);
     /* one needed message of every session that holds a part of the answer */
     const found = lines => { const good = new Set(lines.filter(l => l.m.needed && (l.text.length === l.m.text.length || still(l.m.text, l.text, q.answer))).map(l => l.m.key)); return [...groups.values()].every(keys => keys.some(k => good.has(k))); };
     const hits = M.search(all, q.question), few = M.search(rule, q.question), row = { id: q.id, kind: q.kind, text: all.sum.all, stored: rule.sum.kept, kept: found(rule.chats.flatMap(c => c.messages.map(m => ({ m, text: m.kept })))) };

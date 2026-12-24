@@ -24,25 +24,38 @@ def test_skips_small_talk(text):
 @pytest.mark.parametrize("text", [
     "ok, my exam is on Monday", "no, 25 seconds", "My sister starts college in June, can you help me choose a laptop?",
     "mera exam 5 June ko hai", "मेरी बहन दिल्ली में रहती है",
+    "Should I take the offer in Pune with 9 lakh or stay in Chennai with 7 lakh? The home loan is 22 lakh, the wedding is "
+    "on 12 February and mother needs dialysis twice a week in Chennai.",
 ])
-def test_keeps_what_the_person_says_about_themselves(text):
+def test_keeps_what_the_person_writes(text):
     assert decide("user", text).how == FULL
 
 
-def test_shortens_a_general_question_but_not_a_personal_one():
-    question = "Can you tell me how a hash table works " + "and what happens then " * 10
-    assert decide("user", question).how == SHORT
-    assert decide("user", f"I have an exam tomorrow. {question}").how == FULL
+def test_cuts_a_very_long_message():
+    decision = decide("user", "word " * 500)
+    assert decision.how == SHORT and decision.kept.split() == ["word"] * 399 + ["word…"]
 
 
-def test_a_short_reply_to_small_talk_is_small_talk():
-    assert decide("assistant", "Happy to help. Tell me when you need more.", "ok thanks").how == SKIP
-    assert decide("assistant", "Canberra is the capital.", "What is the capital?").how == FULL
+@pytest.mark.parametrize("before, text, stored", [
+    ("Often amoxicillin. Are you allergic to penicillin?", "Yes", "(Are you allergic to penicillin?) Yes"),
+    ("Tell me:\n1. Do you smoke?\n2. Any allergies?", "no, nuts", "(Do you smoke? Any allergies?) no, nuts"),
+    ("Would you like a table?", "yes please", ""),
+    ("What do you like to eat?", "thanks", ""),
+    ("Which language do you use?", "What is a mutex?", "What is a mutex?"),
+])
+def test_a_short_answer_is_stored_with_its_question(before, text, stored):
+    assert decide("user", text, ("assistant", before)).kept == stored
 
 
-def test_outline_leaves_out_code():
-    text = "Use this function. It is fast.\n```\nsecret()\n```\n1. Call it with one number and nothing else\nNotes:"
-    assert outline(text) == "Use this function.\nCall it with one number and\nNotes:"
+def test_skips_only_polite_replies():
+    assert decide("assistant", "Happy to help. Tell me when you need more.", ("user", "ok thanks")).how == SKIP
+    for before, text in (("What is the capital?", "Canberra."), ("Can I take both?", "No."), ("continue", "It is 42.")):
+        assert decide("assistant", text, ("user", before)).how == FULL
+
+
+def test_outline_holds_the_start_of_code():
+    text = "Use this function. It is fast.\n```\nfind(1)\nsecret()\n```\n1. Call it with one number and nothing else\nNotes:"
+    assert outline(text) == "Use this function.\nfind(1)\nCall it with one number and…\nNotes:"
 
 
 def test_rare_words_come_from_the_part_that_is_left_out():
