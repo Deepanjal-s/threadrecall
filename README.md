@@ -35,7 +35,7 @@ threadrecall --db chat.sqlite3 import chatgpt-export.zip
 threadrecall --db chat.sqlite3 recall "Which train did I book?" --tokens 1000
 ```
 
-A chat history is mostly long replies, and most of that text never helps again. The import decides for every message what
+A chat history is mostly long replies, and later questions rarely need them word for word. The import decides for every message what
 the memory needs:
 
 | Message | What is stored |
