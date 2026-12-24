@@ -185,7 +185,7 @@ function index(chats) {
 const build = (chats, choice) => { const df = sift(chats, choice); return { chats, df, sum: total(chats), ...index(chats) }; };
 
 /* ---------- 4. Search, and fill a small prompt ---------- */
-const WEAK = .3;
+const WEAK = .3, STRONG = .6; // share of the best score: below the first a match is dropped, above the second it is shown first
 const terms = q => { const all = words(q), real = all.filter(w => !COMMON.has(w)); return new Set((real.length ? real : all).map(stem)); };
 function search(mem, question) {
   const score = new Map(), n = mem.docs.length;
@@ -263,7 +263,7 @@ function engine() {
     ask(q, budget = 1000) {
       const hits = search(mem, q), asked = asksForReply(q), found = pack(mem, hits, budget, asked && full), text = found.length ? prompt(found, q) : '', ask = terms(q);
       let left = budget, whole = 0; for (const f of found) { left -= f.hit.at.reduce((s, x) => s + Math.ceil(f.chat.messages[x].size / 4), 0); if (left < 0) break; whole++; }
-      return { q, budget, theirs: asked, full, hits: hits.length, whole, prompt: text, tokens: tokens(text), found: found.map(f => ({ chat: f.hit.chat, title: f.chat.title, at: f.lines[0].m.at || f.chat.at, lines: f.lines.map(l => ({ x: l.x, me: l.m.role === 'user', cut: l.text.length < l.m.size, parts: lit(l.text, ask) })) })) };
+      return { q, budget, theirs: asked, full, hits: hits.length, whole, prompt: text, tokens: tokens(text), found: found.map(f => ({ weak: f.hit.score < STRONG * hits[0].score, chat: f.hit.chat, title: f.chat.title, at: f.lines[0].m.at || f.chat.at, lines: f.lines.map(l => ({ x: l.x, me: l.m.role === 'user', cut: l.text.length < l.m.size, parts: lit(l.text, ask) })) })) };
     },
   };
 }

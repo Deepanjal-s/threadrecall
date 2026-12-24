@@ -72,3 +72,13 @@ test('decisions of the person count, survive a visit and can be taken back', asy
 });
 test('what is saved does not hold the text that was left out', async () => { const E = M.engine(); await E.open([file(JSON.stringify(two), 'c.json')]); const s = JSON.stringify(E.save()); assert.match(s, /Bruno/); assert.doesNotMatch(s, /Take one free evening/); });
 test('a message sent twice is stored once', () => { const c = M.build(M.readChats([chatgpt('Twice', [['user', 'My bus leaves at 7.'], ['assistant', 'I will remember it.'], ['user', 'My bus leaves at 7.'], ['assistant', 'It leaves soon.']])])); assert.deepEqual(c.chats[0].messages.map(m => m.why), ['mine', 'all', 'again', 'all']); });
+const HILLS = 'The order is fine. ' + 'Green tea grows on hills and needs rain. '.repeat(40), TEA = M.build([1, 2, 3, 4].map(n => ({ id: 't' + n, title: 'Tea', at: '2026-01-0' + n, messages: [{ role: 'user', text: `My tea order number ${n} is late.` }, { role: 'assistant', text: HILLS }] })), Object.fromEntries([1, 2, 3, 4].flatMap(n => [['t' + n + ':0', 'full'], ['t' + n + ':1', 'full']])));
+const roles = found => found.flatMap(f => f.lines.map(l => l.m.role[0])).join('');
+test('my messages go into the prompt before long replies', () => {
+  const hits = M.search(TEA, 'tea order');
+  assert.equal(roles(M.pack(TEA, hits, 200)), 'uuuu'); assert.equal(roles(M.pack(TEA, hits, 1000)).match(/a/g).length, 2); assert.equal(roles(M.pack(TEA, hits, 4000)), 'uauauaua');
+});
+test('a question for the words of the AI gets its replies first', () => assert.match(roles(M.pack(TEA, M.search(TEA, 'what did you say about my tea order?'), 600, true)), /^ua/));
+test('a prompt is never larger than asked for, and never empty', () => {
+  for (const q of ['tea order', 'hills and rain']) for (const size of [20, 60, 200, 500, 1000]) { const found = M.pack(TEA, M.search(TEA, q), size), text = M.prompt(found, ''); assert.ok(roles(found)); assert.ok(M.tokens(text) - M.tokens(M.prompt([], '')) <= size + 2 * found.length, `${q} ${size} ${M.tokens(text)}`); }
+});

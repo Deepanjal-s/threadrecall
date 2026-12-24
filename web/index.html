@@ -119,7 +119,7 @@ details.chat{border-top:1px solid var(--line)}details.chat:last-of-type{border-b
  <h2>Does it lose answers? A test with 359 questions</h2>
  <p>Each question belongs to a chat history of about 500 messages, and it is known which messages hold the answer. The settings were chosen with 120 other questions.</p>
  <div class="test" id="test"></div>
- <p>So the memory gets much smaller, a small prompt holds the right messages more often, and about 6 of 100 answers are lost. The test counts whether the needed messages are in the prompt. It does not check what an AI then answers. Most of its questions are about things the person said. When a question asks for the words of the AI, the page needs the export itself, because long replies are not stored in full.</p>
+ <p>So a third of the text does almost as well as all of it. For about 6 of 100 questions the answer is no longer in the memory. Both sides fill the prompt in the same way: the best match first, then your own messages, then the replies. The test counts whether the needed messages are in the prompt. It does not check what an AI then answers. Most of its questions are about things the person said. When a question asks for the words of the AI, the page needs the export itself, because long replies are not stored in full.</p>
  <p>The chats come from <a href="https://github.com/xiaowu0162/LongMemEval">LongMemEval</a>, a public test for the memory of chat assistants.</p>
 </div>
 <script id="core">/* The memory itself: read an export, decide what to store, search it, build a short prompt.
@@ -309,7 +309,7 @@ function index(chats) {
 const build = (chats, choice) => { const df = sift(chats, choice); return { chats, df, sum: total(chats), ...index(chats) }; };
 
 /* ---------- 4. Search, and fill a small prompt ---------- */
-const WEAK = .3;
+const WEAK = .3, STRONG = .6; // share of the best score: below the first a match is dropped, above the second it is shown first
 const terms = q => { const all = words(q), real = all.filter(w => !COMMON.has(w)); return new Set((real.length ? real : all).map(stem)); };
 function search(mem, question) {
   const score = new Map(), n = mem.docs.length;
@@ -387,7 +387,7 @@ function engine() {
     ask(q, budget = 1000) {
       const hits = search(mem, q), asked = asksForReply(q), found = pack(mem, hits, budget, asked && full), text = found.length ? prompt(found, q) : '', ask = terms(q);
       let left = budget, whole = 0; for (const f of found) { left -= f.hit.at.reduce((s, x) => s + Math.ceil(f.chat.messages[x].size / 4), 0); if (left < 0) break; whole++; }
-      return { q, budget, theirs: asked, full, hits: hits.length, whole, prompt: text, tokens: tokens(text), found: found.map(f => ({ chat: f.hit.chat, title: f.chat.title, at: f.lines[0].m.at || f.chat.at, lines: f.lines.map(l => ({ x: l.x, me: l.m.role === 'user', cut: l.text.length < l.m.size, parts: lit(l.text, ask) })) })) };
+      return { q, budget, theirs: asked, full, hits: hits.length, whole, prompt: text, tokens: tokens(text), found: found.map(f => ({ weak: f.hit.score < STRONG * hits[0].score, chat: f.hit.chat, title: f.chat.title, at: f.lines[0].m.at || f.chat.at, lines: f.lines.map(l => ({ x: l.x, me: l.m.role === 'user', cut: l.text.length < l.m.size, parts: lit(l.text, ask) })) })) };
     },
   };
 }
@@ -492,7 +492,7 @@ const RULES = [
  ['again', 'The same message twice', 'Skipped, the first one is stored.'],
  ['you', 'Your own decisions', 'You changed these yourself, further down.']];
 const REASON = { mine: 'You talk about yourself here.', topic: 'A general question, only its beginning is stored.', gist: 'A long reply, only its outline is stored.', all: 'Short, so it is stored in full.', small: 'Small talk is skipped.', again: 'You sent the same message before.', you: 'You decided this.' };
-const TEST = [["Text that is stored",100,35],["The answer is still in the memory",100,94],["A prompt of 1,000 tokens holds all that is needed",31,73],["A prompt of 4,000 tokens holds all that is needed",72,86]];
+const TEST = [["Text that is stored",100,35],["The answer is still in the memory",100,94],["A prompt of 1,000 tokens holds all that is needed",84,81],["A prompt of 4,000 tokens holds all that is needed",89,87]];
 
 /* ---------- The engine runs beside the page, so that a big export does not freeze it ---------- */
 const wait = new Map(); let calls = 0, direct = null, worker = null, alive = false;
@@ -556,7 +556,7 @@ function draw() {
  const { items, dated, step, base, n, cw, w, airy, lh, b, got } = made, dpr = Math.min(devicePixelRatio || 1, 2), g = cv.getContext('2d'), high = TOP + got.tall * lh + 8;
  cv.style.height = high + 'px'; cv.width = W * dpr; cv.height = high * dpr; g.scale(dpr, dpr); g.clearRect(0, 0, W, high);
  const C = { bar: ink('--bar'), thin: ink('--thin'), pen: ink('--pen'), onpen: ink('--onpen'), soft: ink('--soft'), ink: ink('--ink'), bg: ink('--bg'), line: ink('--line') }, font = getComputedStyle(document.body).fontFamily;
- const hit = new Map(); if (last) last.found.forEach((f, i) => f.lines.forEach((l, j) => hit.set(f.chat + ':' + l.x, j ? 0 : i + 1)));
+ const hit = new Map(); if (last) last.found.slice(0, last.show).forEach((f, i) => f.lines.forEach((l, j) => hit.set(f.chat + ':' + l.x, j ? 0 : i + 1)));
  const X = r => r[0] * cw + r[1], Y = r => TOP + r[2] * lh, thick = Math.max(2, lh * .66), hair = airy ? 1.5 : 1;
  g.font = `600 14px ${font}`; g.textBaseline = 'alphabetic';
  for (let k = 0; k < n; k++) { const t = base + k * step, y = Math.floor(t / 12), m = t % 12; if (!dated) break; g.fillStyle = C.ink; g.fillText(step === 1 ? new Date(y, m).toLocaleDateString('en', { month: 'short' }) : step < 12 ? (step === 3 ? 'Q' + (m / 3 + 1) : 'H' + (m / 6 + 1)) : y, k * cw, 26); if (step < 12 && (k === 0 || m === 0)) { g.fillStyle = C.soft; g.font = `13px ${font}`; g.fillText(y, k * cw, 11); g.font = `600 14px ${font}`; } g.fillStyle = C.line; g.fillRect(k * cw, 33, w, 1); }
@@ -573,12 +573,12 @@ $('pic').onclick = e => { const i = under(e); if (i) go(i.ci); };
 async function ask(q, quiet) {
  q = q.trim(); if (!q) { last = null; $('found').hidden = true; draw(); return; }
  const a = await run('ask', q, budget); last = a; $('found').hidden = false; $('ftwo').hidden = !a.found.length;
- const n = a.found.length;
- $('fh').textContent = n ? `${many(n, 'part')} of your chats ${n === 1 ? 'fits' : 'fit'} “${q}”` : `Nothing about “${q}”`;
+ const n = a.found.length, s = a.show = Math.min(5, Math.max(n && 1, a.found.filter(f => !f.weak).length));
+ $('fh').textContent = n ? `${many(s, 'part')} of your chats ${s === 1 ? 'fits' : 'fit'} “${q}”` : `Nothing about “${q}”`;
  $('fp').textContent = !n ? 'Try other words, best the words you used in the chat. This search looks for words, not for their meaning.' : a.theirs && a.full ? 'You asked for the words of the AI, so its replies are here in full length.' : a.theirs ? 'You asked for the words of the AI. Its long replies are stored only in short. Open the export again to get them in full.' : 'The best match comes first.';
- $('hits').innerHTML = a.found.map((f, i) => `<li${i > 4 ? ' hidden' : ''}><button class="link" data-go="${f.chat}">${esc(f.title)}</button> <span class="soft">${day(f.at)}</span>${f.lines.map(l => `<p><b class="w">${l.me ? 'You' : 'AI'}:</b> ${l.parts.map(([t, on]) => on ? `<i>${esc(t)}</i>` : esc(t)).join('')}</p>`).join('')}</li>`).join('');
- $('more').hidden = n < 6; $('more').textContent = `Show the other ${n - 5}`;
- $('ptext').textContent = `About ${num(a.tokens)} tokens.${a.whole < n ? ` With the full replies, only ${a.whole || 'a part of one'} of these ${n} parts would fit.` : ''} Paste this into a new chat and the AI knows what you know.`;
+ $('hits').innerHTML = a.found.map((f, i) => `<li${i >= s ? ' hidden' : ''}><button class="link" data-go="${f.chat}">${esc(f.title)}</button> <span class="soft">${day(f.at)}</span>${f.lines.map(l => `<p><b class="w">${l.me ? 'You' : 'AI'}:</b> ${l.parts.map(([t, on]) => on ? `<i>${esc(t)}</i>` : esc(t)).join('')}</p>`).join('')}</li>`).join('');
+ $('more').hidden = n === s; $('more').textContent = `Show ${n - s === 1 ? '1 weaker match. It is' : `${num(n - s)} weaker matches. They are`} in the prompt too`;
+ $('ptext').textContent = `About ${num(a.tokens)} tokens with ${many(n, 'part')} of your chats.${a.whole < n ? ` With the full replies, only ${a.whole || 'a part of one'} would fit.` : ''} Paste this into a new chat and the AI knows what you know.`;
  $('prompt').textContent = a.prompt; $('copy').textContent = 'Copy for ChatGPT or Claude'; draw();
  if (!quiet) $('found').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
 }
@@ -586,7 +586,7 @@ $('form').onsubmit = e => { e.preventDefault(); ask($('q').value); };
 $('q').oninput = () => { if (!$('q').value) ask(''); };
 $('size').onchange = e => { budget = +e.target.value; if (last) ask(last.q, true); };
 $('chips').onclick = e => { const b = e.target.closest('button'); if (b) { $('q').value = chips[b.dataset.i]; ask($('q').value); } };
-$('more').onclick = () => { for (const l of $('hits').children) l.hidden = false; $('more').hidden = true; };
+$('more').onclick = () => { for (const l of $('hits').children) l.hidden = false; $('more').hidden = true; last.show = last.found.length; draw(); };
 $('hits').onclick = e => { const b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go); };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('prompt').textContent); $('copy').textContent = 'Copied. Now paste it into a new chat'; } catch { const r = document.createRange(); r.selectNodeContents($('prompt')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent = 'Press Ctrl+C now, the text is selected'; } };
 

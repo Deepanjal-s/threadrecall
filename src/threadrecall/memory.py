@@ -48,6 +48,33 @@ def _render(message: Message) -> str:
     return f"[{message.created_at[:10]} | {message.session_id}] {message.role}: {text}"
 
 
+def _asks_assistant(query: str) -> bool:
+    return bool(_ASSISTANT_OUTPUT.search(_REQUEST.sub(" ", query)))
+
+
+def _fill(
+    ranked: list[tuple[Hit, tuple[Message, ...]]], max_tokens: int, replies_first: bool,
+) -> list[tuple[Hit, tuple[Message, ...]]]:
+    """Take the best exchange, then the user's messages, then the replies, each from best to worst, while they fit.
+
+    The user's messages are short and hold most of the facts. One long reply would push many of them out, so the
+    reply of the best exchange goes first only if it needs at most a third of the space.
+    """
+    messages = [message for _, exchange in ranked for message in exchange]
+    first = [message for message in ranked[0][1] if replies_first or message.role == "user"
+             or _tokens(message) <= max_tokens / 3] if ranked else []
+    if replies_first:
+        first += [message for _, exchange in ranked[1:3] for message in exchange if message.role != "user"]
+    chosen, left = set(), max_tokens
+    for message in [*first, *sorted(messages, key=lambda message: message.role != "user")]:
+        size = _tokens(message)
+        if message.id not in chosen and size <= left:
+            chosen.add(message.id)
+            left -= size
+    filled = [(hit, tuple(message for message in exchange if message.id in chosen)) for hit, exchange in ranked]
+    return [(hit, exchange) for hit, exchange in filled if exchange] or ranked[:1]
+
+
 def _tokens(message: Message) -> int:
     return -(-(len(_render(message)) + 1) // 4)
 
@@ -164,8 +191,7 @@ class Memory:
         )
         if len(scores) != len(selected):
             raise ValueError("Reranker must return one score per candidate")
-        asks_assistant = _ASSISTANT_OUTPUT.search(_REQUEST.sub(" ", query))
-        boost = user_boost if getattr(self.reranker, "logit_scale", False) and not asks_assistant else 0.0
+        boost = user_boost if getattr(self.reranker, "logit_scale", False) and not _asks_assistant(query) else 0.0
         hits = [
             Hit(message, float(score) + (boost if message.role == "user" else 0.0))
             for message, score in zip(selected, scores)
@@ -190,7 +216,6 @@ class Memory:
             hits = self._rank(query, candidates, user_boost)
             selected = []
             covered = set()
-            used = 0
             for hit in hits:
                 if selected and margin is not None and hit.score < hits[0].score - margin:
                     break
@@ -203,15 +228,11 @@ class Memory:
                     partner = self._by_turn.get((message.session_id, message.turn_index + offset))
                     if partner is not None and partner.role == role:
                         exchange = (message, partner)
-                if max_tokens is not None:
-                    used += sum(_tokens(turn) for turn in exchange if turn.id not in covered)
-                    if used > max_tokens and selected:
-                        break
                 selected.append((hit, exchange))
                 covered.update(turn.id for turn in exchange)
                 if len(selected) == k:
                     break
-            return selected
+            return selected if max_tokens is None else _fill(selected, max_tokens, _asks_assistant(query))
 
     def recall(
         self, query: str, k: int | None = None, candidates: int = 30, user_boost: float = 3.0,
@@ -219,8 +240,8 @@ class Memory:
     ) -> list[Hit]:
         """Return up to k ranked hits, one per exchange.
 
-        With max_tokens, take the best exchanges until their text in context() fills that space (about four letters
-        per token). The first one is always returned.
+        With max_tokens, fill that space (about four letters per token, counted on the text of context()): the best
+        exchange first, then the user's messages, then the replies. An exchange can then lack one side.
         """
         return [hit for hit, _ in self._select(query, k, candidates, user_boost, margin, max_tokens)]
 

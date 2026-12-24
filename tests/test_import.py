@@ -112,6 +112,20 @@ def test_max_tokens_fills_the_space_with_the_best_exchanges():
         assert 40 < size(60) <= 60
         assert len(memory.exchanges("tea", max_tokens=1)) == 1
         assert len(memory.exchanges("tea", k=2, max_tokens=10_000)) == 2
+        assert memory.exchanges("coffee", max_tokens=100) == []
+
+
+def test_max_tokens_takes_the_users_messages_before_long_replies():
+    with closing(Memory()) as memory:
+        for number in range(4):
+            memory.remember(f"s{number}", "user", f"My tea order number {number}.")
+            memory.remember(f"s{number}", "assistant", f"Reply {number}. " + "tea words " * 60)
+        roles = lambda query, tokens: [message.role for exchange in memory.exchanges(query, max_tokens=tokens) for message in exchange]
+        assert roles("tea order", 300).count("user") == 4 and roles("tea order", 300).count("assistant") == 1
+        assert roles("tea order", 1000).count("assistant") == 4
+        # The question asks for the words of the assistant, so the reply of the best exchange goes first.
+        assert "assistant" in roles("what did you say about my tea order?", 200)
+        assert roles("tea order", 200) == ["user"] * 4
 
 
 def test_cli_import(tmp_path, export, capsys):
