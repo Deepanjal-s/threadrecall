@@ -1,0 +1,1 @@
+{ "from": "web/tests/measure.mjs on 359 questions of LongMemEval that were not used to choose the settings", "rows": [["Text that is stored", 100, 35], ["The answer is still in the memory", 100, 94], ["A prompt of 1,000 tokens holds all that is needed", 31, 73], ["A prompt of 4,000 tokens holds all that is needed", 72, 86]] }
