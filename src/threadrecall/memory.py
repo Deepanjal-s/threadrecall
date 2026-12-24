@@ -1,4 +1,5 @@
 """Retrieve a capped set of high-ranked exchanges."""
+import hashlib
 import math
 import re
 from dataclasses import dataclass
@@ -8,7 +9,9 @@ from threading import Lock
 
 from .bm25 import BM25, tokenize
 from .embed import Embedder, _normalize
+from .exports import read_export
 from .rerank import NoopReranker, Reranker
+from .sift import FULL, SHORT, SKIP, Decision, sift
 from .store import Message, Store
 
 _REQUEST = re.compile(r"\b(?:can|could|would|will)\s+you\b", re.I)
@@ -25,6 +28,18 @@ _ASSISTANT_OUTPUT = re.compile(
 class Hit:
     message: Message
     score: float
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    """What an import found. The numbers cover the whole export, new_chats only what was not stored before."""
+    chats: int
+    new_chats: int
+    messages: int
+    shortened: int
+    skipped: int
+    letters: int
+    stored_letters: int
 
 
 def _validate_margin(margin: float | None) -> None:
@@ -50,6 +65,36 @@ class Memory:
 
     def remember(self, session_id: str, role: str, content: str, created_at: str | None = None) -> int:
         return self.store.add(session_id, role, content, created_at)
+
+    def import_chats(self, path: str | Path, everything: bool = False) -> ImportResult:
+        """Store the chats of a ChatGPT or Claude export: the ZIP file or the conversations.json inside it.
+
+        What the person says is stored in full and long replies only as an outline, unless everything is true.
+        Import a newer export at any time. Chats that did not change are left alone.
+        """
+        chats = read_export(path)
+        if everything:
+            decisions = [[Decision(FULL, "everything", turn.text) for turn in chat.turns] for chat in chats]
+        else:
+            decisions = sift([[(turn.role, turn.text) for turn in chat.turns] for chat in chats])
+        new = letters = stored = 0
+        for chat, chat_decisions in zip(chats, decisions, strict=True):
+            rows, digest = [], hashlib.sha256(repr((2, everything, chat.title)).encode("utf-8", "replace"))
+            title = "" if chat.title == "No title" else chat.title
+            for number, (turn, decision) in enumerate(zip(chat.turns, chat_decisions, strict=True)):
+                digest.update(repr((turn.role, turn.text)).encode("utf-8", "replace"))
+                letters += len(turn.text)
+                stored += min(len(turn.text), len(decision.kept) + len(" ".join(decision.keywords)))
+                if decision.how == SKIP:
+                    rows.append(None)
+                    continue
+                # The title helps to find a question and its reply. It counts once for both.
+                answers = turn.role == "assistant" and number and rows[-1] and rows[-1][0] == "user"
+                keywords = [*decision.keywords, *(() if answers or not title else (title,))]
+                rows.append((turn.role, decision.kept, turn.created_at or chat.created_at, " ".join(keywords)))
+            new += self.store.import_chat(chat.id, chat.title, digest.hexdigest(), rows)
+        every = [decision.how for chat in decisions for decision in chat]
+        return ImportResult(len(chats), new, len(every), every.count(SHORT), every.count(SKIP), letters, stored)
 
     def forget(self, message_id: int) -> bool:
         return self.store.delete(message_id)
@@ -84,7 +129,9 @@ class Memory:
     def _rank(self, query: str, candidates: int, user_boost: float) -> list[Hit]:
         version, messages = self.store._snapshot(self._version)
         if messages is not None:
-            self._index = BM25(message.content for message in messages)
+            self._index = BM25(
+                f"{message.content} {message.keywords}" if message.keywords else message.content for message in messages
+            )
             self._messages = messages
             self._by_turn = {(message.session_id, message.turn_index): message for message in messages}
             self._version = version

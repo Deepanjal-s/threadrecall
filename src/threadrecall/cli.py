@@ -25,6 +25,10 @@ def main(argv: list[str] | None = None) -> int:
     recall.add_argument("query")
     recall.add_argument("-k", type=int, help="max hits (default: 20 with a score margin, else 5)")
     recall.add_argument("--margin", type=float, help="score window below the best hit")
+    chats = commands.add_parser("import", help="store the chats of a ChatGPT or Claude export")
+    chats.add_argument("file", help="the ZIP file, or the conversations.json inside it")
+    chats.add_argument("--everything", action="store_true",
+                       help="store all text (default: your messages in full, long replies only as an outline)")
     commands.add_parser("serve", help="start an MCP server over stdio")
     args = parser.parse_args(argv)
 
@@ -47,6 +51,12 @@ def main(argv: list[str] | None = None) -> int:
         with closing(Memory(args.db, reranker)) as memory:
             if args.command == "add":
                 print(memory.remember(args.session_id, args.role, args.content, args.created_at))
+            elif args.command == "import":
+                done = memory.import_chats(args.file, args.everything)
+                print(f"{done.chats:,} chats with {done.messages:,} messages, {done.new_chats:,} of the chats are new or changed.")
+                print(f"Stored {done.stored_letters / max(1, done.letters):.0%} of the text: "
+                      f"{done.messages - done.shortened - done.skipped:,} messages in full, "
+                      f"{done.shortened:,} shortened, {done.skipped:,} skipped.")
             else:
                 print(memory.context(args.query, k=args.k, margin=args.margin))
     except (ValueError, RuntimeError, OSError, sqlite3.OperationalError) as exc:

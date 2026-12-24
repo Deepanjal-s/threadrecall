@@ -38,6 +38,7 @@ class Message:
     content: str
     created_at: str
     turn_index: int = 0
+    keywords: str = ""  # searched, but not shown: rare words of an imported message that was shortened
 
 
 def _timestamp(value: str | None) -> str:
@@ -85,6 +86,19 @@ class Store:
                     CREATE INDEX IF NOT EXISTS message_vectors_message_id
                     ON message_vectors (message_id)
                 """)
+                self._db.execute("""
+                    CREATE TABLE IF NOT EXISTS imported_messages (
+                        message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+                        keywords TEXT NOT NULL
+                    )
+                """)
+                self._db.execute("""
+                    CREATE TABLE IF NOT EXISTS imported_chats (
+                        source TEXT PRIMARY KEY,
+                        session_id TEXT NOT NULL UNIQUE,
+                        digest TEXT NOT NULL
+                    )
+                """)
                 columns = {row['name'] for row in self._db.execute('PRAGMA table_info(messages)')}
                 legacy = "turn_index" not in columns
                 if legacy:
@@ -121,11 +135,14 @@ class Store:
             self._db.close()
             raise
 
-    def _insert(self, session_id: str, role: str, content: str, created_at: str) -> int:
+    def _next_turn(self, session_id: str) -> None:
         self._db.execute("""
             INSERT INTO session_turns VALUES (?, 1)
             ON CONFLICT(session_id) DO UPDATE SET last_turn = last_turn + 1
         """, (session_id,))
+
+    def _insert(self, session_id: str, role: str, content: str, created_at: str) -> int:
+        self._next_turn(session_id)
         cursor = self._db.execute("""
             INSERT INTO messages (session_id, role, content, created_at, turn_index)
             VALUES (?, ?, ?, ?, (SELECT last_turn FROM session_turns WHERE session_id = ?))
@@ -157,6 +174,47 @@ class Store:
             if ids:
                 self._version += 1
             return ids
+
+    def import_chat(
+        self, source: str, title: str, digest: str, turns: Iterable[tuple[str, str, str | None, str] | None],
+    ) -> bool:
+        """Store an exported chat, or replace the version of an earlier export.
+
+        A turn is (role, content, created_at, keywords), or None for a skipped message, which leaves a gap.
+        Returns False if this version is stored already. Messages added by hand stay.
+        """
+        rows = [turn and (turn[0], turn[1], _timestamp(turn[2]), turn[3]) for turn in turns]
+        with self._lock:
+            with self._db:
+                self._db.execute("BEGIN IMMEDIATE")
+                known = self._db.execute(
+                    "SELECT session_id, digest FROM imported_chats WHERE source = ?", (source,)).fetchone()
+                if known and known["digest"] == digest:
+                    return False
+                if known:
+                    session_id = known["session_id"]
+                    self._db.execute("""
+                        DELETE FROM messages WHERE session_id = ? AND id IN (SELECT message_id FROM imported_messages)
+                    """, (session_id,))
+                else:
+                    name = session_id = " ".join(title.split()) or "No title"
+                    number = 1
+                    while self._db.execute("""
+                        SELECT 1 FROM session_turns WHERE session_id = ?1
+                        UNION SELECT 1 FROM imported_chats WHERE session_id = ?1
+                    """, (session_id,)).fetchone():
+                        number += 1
+                        session_id = f"{name} ({number})"
+                self._next_turn(session_id)  # never pair a message with one that was there before
+                for row in rows:
+                    if row is None:
+                        self._next_turn(session_id)
+                        continue
+                    message_id = self._insert(session_id, *row[:3])
+                    self._db.execute("INSERT INTO imported_messages VALUES (?, ?)", (message_id, row[3]))
+                self._db.execute("INSERT OR REPLACE INTO imported_chats VALUES (?, ?, ?)", (source, session_id, digest))
+            self._version += 1
+            return True
 
     def delete(self, message_id: int) -> bool:
         with self._lock:
@@ -192,7 +250,11 @@ class Store:
                 name: value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
                 for name, value in dict(row).items()
             })
-            for row in self._db.execute("SELECT * FROM messages ORDER BY created_at, id")
+            for row in self._db.execute("""
+                SELECT messages.*, COALESCE(keywords, '') AS keywords
+                FROM messages LEFT JOIN imported_messages ON message_id = messages.id
+                ORDER BY created_at, messages.id
+            """)
         ]
 
     def export(self) -> list[Message]:

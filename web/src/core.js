@@ -6,6 +6,8 @@ const WORD = /[\p{L}\p{N}\p{M}]+/gu;
 const words = t => t.toLowerCase().match(WORD) || [];
 const count = t => (t.match(WORD) || []).length;
 const tokens = t => Math.ceil(t.length / 4);
+/* Letters, not UTF-16 parts: some letters, such as those in formulas, take two */
+const letters = w => /[\ud800-\udbff]/.test(w) ? [...w].length : w.length;
 const STEMS = new Map();
 const stem = w => { let s = STEMS.get(w); if (s === undefined) STEMS.set(w, s = cut(w)); return s; };
 const cut = w => { for (const s of ['ingly', 'edly', 'ing', 'ed', 'es', 's', 'ly']) if (w.endsWith(s) && w.length - s.length >= 3) return w.slice(0, -s.length); return w; };
@@ -143,7 +145,7 @@ function mark(c, i, own, df, same = repeated(c, i), bag = words(c.messages[i].te
   if (d.how !== 'short') return;
   /* Rare words of the part that is left out: they cost little and make it possible to find the message. */
   const has = new Set(words(d.kept).map(stem));
-  m.keys = [...new Set(bag)].filter(w => w.length > 2 && !has.has(stem(w))).sort((a, b) => df.get(a) - df.get(b) || b.length - a.length || (a < b ? -1 : 1)).slice(0, Math.min(KEYS, Math.ceil((bag.length - count(d.kept)) / 4)));
+  m.keys = [...new Set(bag)].filter(w => letters(w) > 2 && !has.has(stem(w))).sort((a, b) => df.get(a) - df.get(b) || letters(b) - letters(a) || (a < b ? -1 : 1)).slice(0, Math.min(KEYS, Math.ceil((bag.length - count(d.kept)) / 4)));
 }
 const repeated = (c, i) => c.messages[i].role === 'user' && c.messages.slice(0, i).some(m => m.role === 'user' && m.text === c.messages[i].text);
 /* choice holds what the person decided: {"chat:number": "full" or "skip"} */
