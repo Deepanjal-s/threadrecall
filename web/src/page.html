@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Threadrecall chat memory</title>
+<meta name="claude:search" content="A tool that turns a ChatGPT or Claude chat export into a small memory. You open the export file, the page marks which parts of every message are worth storing and says why, and it finds the right old messages for a question, ready to paste into a new chat. White notebook look with a yellow highlighter and a blue pen. Also known as: chat export search, AI memory, conversation archive.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#14161d);--ink:light-dark(#1c2333,#e8eaf1);--soft:light-dark(#596275,#a7aec0);--line:light-dark(#dde1ea,#303648);--thin:light-dark(#b9c0cf,#4a5268);
+--field:light-dark(#fff4cf,#232128);--mark:light-dark(#ffe484,#5d5016);--bar:light-dark(#f1c21b,#d6b23a);--pen:light-dark(#2846c7,#a3b4ff);--onpen:light-dark(#fff,#14161d);
+--deep:light-dark(#1c2a5e,#1a2147);--ondeep:#fff;--ondeepsoft:#c3cbed;--deepbar:#f1c21b;--deepthin:#5b69a8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scrollbar-gutter:stable}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Ubuntu Sans",Ubuntu,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,3.6vw,50px) max(5vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;letter-spacing:-.025em;margin-block:0 10px;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;letter-spacing:-.015em;margin-block:0 8px;text-wrap:balance;overflow-wrap:anywhere}
+h3{font-size:18px;line-height:1.3;margin:0 0 4px}
+p{margin-block:0 12px;max-width:68ch;text-wrap:pretty}
+.soft{color:var(--soft)}
+a{color:var(--pen)}
+button,.file{font:inherit;font-weight:600;min-height:44px;padding:9px 18px;border-radius:9px;border:1.5px solid var(--pen);background:none;color:var(--pen);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.main{background:var(--pen);color:var(--onpen)}
+button:hover,.file:hover{box-shadow:0 0 0 3px color-mix(in srgb,var(--pen) 22%,transparent)}
+:focus-visible,.file:focus-within{outline:3px solid var(--pen);outline-offset:2px}
+.link{border:0;background:none;padding:4px 0;min-height:32px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.link:hover{box-shadow:none;text-decoration-thickness:2px}
+mark{background:var(--mark);color:inherit;border-radius:3px;padding:.08em .12em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+input[type=search],input[type=text]{font:inherit;width:100%;min-height:50px;padding:10px 16px;border-radius:9px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+.top{padding-block:clamp(12px,1.8vw,24px) clamp(14px,1.8vw,26px)}
+.bar{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;margin-bottom:clamp(14px,2.2vw,30px)}
+.bar b{font-size:18px}.bar p{margin:0;flex:1 1 190px;color:var(--soft)}.bar nav,.bar div{display:flex;flex-wrap:wrap;gap:0 20px}.bar div{gap:10px}
+.bar a{display:inline-flex;align-items:center;min-height:40px}
+.note{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:16px}.note p{margin:0 14px 0 0}
+.intro{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 48px;margin-bottom:14px}
+.intro p{margin-bottom:10px}
+#say{font-weight:600;margin:0 0 14px;max-width:none}#say.bad{color:light-dark(#b3261e,#ffb4ab)}
+figure{margin:20px 0 30px;position:relative}canvas{display:block;width:100%;cursor:pointer}
+figcaption{color:var(--soft);margin-top:8px}figcaption b{color:var(--ink)}
+.key{display:inline-block;width:26px;vertical-align:middle;margin-inline:2px;border-radius:2px}
+.key.a{height:9px;background:var(--bar)}.key.b{height:2px;background:var(--thin)}.key.c{height:9px;background:var(--pen)}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 12px;font-size:14px;line-height:1.4;max-width:260px;z-index:2}
+
+.ask{background:var(--field);padding-block:clamp(20px,2.2vw,30px)}
+.ask form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.ask form label{grid-column:1/-1;font-size:clamp(20px,2.4vw,26px);font-weight:700;letter-spacing:-.01em}
+.ask .main{min-width:110px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.chips button{font-weight:500;padding:7px 12px;border-color:var(--thin);color:var(--ink);background:var(--bg)}
+.size{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));border:0;padding:0;margin:0 0 10px;color:var(--soft)}
+.size legend{padding:0}.size label{display:inline-flex;gap:7px;align-items:center;min-height:44px;cursor:pointer}.size input{width:19px;height:19px;accent-color:var(--pen);margin:0}
+
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px 56px;align-items:start}
+#hits{list-style:none;margin:0;padding:0;counter-reset:n}
+#hits li{counter-increment:n;padding:14px 0 14px 44px;border-top:1px solid var(--line);position:relative}
+#hits li:first-child{border:0;padding-top:4px}#hits li::before{content:counter(n);position:absolute;left:0;margin-top:1px;width:28px;height:28px;border-radius:50%;background:var(--pen);color:var(--onpen);font-weight:700;font-size:15px;display:grid;place-items:center}
+#hits p{margin:4px 0 0;overflow-wrap:anywhere;white-space:pre-line}#hits p b.w{color:var(--soft);font-weight:600}#hits i{font-style:normal;font-weight:700}
+#hits .link{text-align:start;justify-content:start;color:var(--ink)}
+.paste{border:1.5px solid var(--line);border-radius:12px;padding:18px;position:sticky;top:16px}
+.paste pre{white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:270px;margin:0 0 14px;padding:12px;border-radius:8px;background:color-mix(in srgb,var(--line) 42%,transparent);font:14px/1.5 ui-monospace,"Ubuntu Sans Mono",Menlo,Consolas,monospace}
+.paste .main{width:100%}
+
+.rules{display:grid;gap:18px;margin-top:20px}
+.rules>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:4px 48px;align-items:center}
+.rules p{margin:0;color:var(--soft)}.rules span{display:block;font-size:15px;color:var(--soft);margin-top:5px}
+.full{height:20px;border-radius:4px;position:relative;background:linear-gradient(var(--thin),var(--thin)) left center/100% 2px no-repeat;min-width:3px}.full i{position:absolute;inset:0 auto 0 0;background:var(--bar);border-radius:4px;min-width:3px}
+
+#why{border-top:1px solid var(--line)}#all{margin-top:clamp(30px,3.6vw,50px)}
+.pick{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:14px}.pick input{min-height:44px;max-width:340px}.pick p{margin:0}.pick h3{font-size:clamp(20px,2.4vw,26px);letter-spacing:-.01em}
+details.chat{border-top:1px solid var(--line)}details.chat:last-of-type{border-bottom:1px solid var(--line)}
+.chat summary{display:grid;grid-template-columns:104px minmax(0,1fr) 150px 170px;gap:4px 20px;align-items:center;min-height:52px;padding:8px 0;cursor:pointer;list-style:none}.chat summary::-webkit-details-marker{display:none}
+.chat summary b{overflow-wrap:anywhere}.chat summary span{color:var(--soft)}.chat summary:hover b{text-decoration:underline;text-underline-offset:3px}
+.mini{height:10px}.chat .in{padding:6px 0 26px;display:grid;gap:20px}
+.msg{padding-left:18px;border-left:3px solid var(--line)}.msg.me{border-color:var(--pen)}.msg>*{max-width:76ch}
+.msg h4{margin:0 0 3px;font-size:15px}.msg .t{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--soft)}.msg .t mark{color:var(--ink)}.msg .t.clip{max-height:15.5em;overflow:hidden;-webkit-mask:linear-gradient(#000 78%,transparent);mask:linear-gradient(#000 78%,transparent)}
+.msg .y{font-size:15px;margin:6px 0 0;display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;color:var(--soft)}
+
+.deep{background:var(--deep);color:var(--ondeep)}.deep .soft,.deep p{color:var(--ondeepsoft)}.deep a{color:var(--ondeep)}
+.test{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 56px;margin-block:26px}
+.test h3{margin-bottom:10px;font-size:19px}.test div>div{display:grid;grid-template-columns:104px minmax(0,1fr) 56px;gap:12px;align-items:center;margin-top:7px}.test span{height:22px;border-radius:4px;background:var(--deepthin)}.test .us{background:var(--deepbar)}.test b{font-size:20px;text-align:end;font-variant-numeric:tabular-nums}
+.over::after{content:"Drop the export here";position:fixed;inset:12px;border:4px dashed var(--pen);border-radius:18px;background:color-mix(in srgb,var(--bg) 88%,transparent);display:grid;place-items:center;font-size:32px;font-weight:700;z-index:9;pointer-events:none}
+@media(max-width:820px){.intro,.two,.rules>div,.test{grid-template-columns:minmax(0,1fr)}.paste{position:static}.chat summary{grid-template-columns:minmax(0,1fr) 110px}.chat summary>:nth-child(1){order:3}.chat summary>:nth-child(2){order:1;grid-column:1/-1}.chat summary>:nth-child(3){order:4;text-align:end}.chat summary>:nth-child(4){order:2;grid-column:1/-1}.two{gap:26px}}
+@media(min-width:821px){#sure{justify-content:flex-end}}
+@media(max-width:560px){button,.file{padding-inline:12px}.intro{margin-bottom:0}.ask{padding-top:16px}.ask form{grid-template-columns:minmax(0,1fr);gap:8px}}
+</style>
+</head>
+<body>
+<div class="band top">
+ <div class="bar"><b>threadrecall</b><p id="who">Example chats, all invented.</p>
+  <nav><a href="#tested">How it was tested</a><a href="https://github.com/Deepanjal-s/threadrecall">Code on GitHub</a></nav>
+  <div><button id="delete" hidden>Delete my chats</button><label class="file main"><span id="pick">Open your own chats</span><input class="sr" id="file" type="file" accept=".zip,.json,application/zip,application/json" multiple></label></div></div>
+ <div class="note" id="sure" role="group" aria-labelledby="sureq" hidden><p id="sureq"><b>Delete your chats from this browser?</b></p><button id="yes">Yes, delete them</button><button id="no">No, keep them</button></div>
+ <p id="say" role="status" tabindex="-1" hidden></p>
+ <div class="note" id="unsaved" hidden><p><b>Your chats are not saved yet.</b> You opened this page as a file, and in Chrome other HTML files on this device can read what it saves.</p><button id="save">Save them in this browser</button></div>
+ <h1>Ask your old AI chats</h1>
+ <div class="intro"><div><p>This page finds the right messages in your old ChatGPT or Claude chats and makes a short prompt from them. Paste it into a new chat, so you do not have to explain everything again.</p></div>
+  <div><p>Open the file that ChatGPT or Claude gives you. It is read in this browser only and is not sent anywhere.</p>
+  <details><summary class="link" style="cursor:pointer;color:var(--pen)">How do I get this file?</summary>
+   <p><b>ChatGPT:</b> Settings, Data controls, Export data, then Export. The link comes by email or SMS, sometimes only after a few days, and works for 24 hours.</p>
+   <p><b>Claude:</b> Settings, Privacy, Export data. This works on the website and in the desktop app, not on the phone.</p>
+   <p>Choose the ZIP file here as it is. You don't have to unpack it.</p></details></div></div>
+</div>
+<div class="band ask">
+ <form id="form" role="search"><label for="q" id="ql">Try it with these example chats</label><input type="search" id="q" autocomplete="off" enterkeyhint="search" placeholder="For example: when is my exam?"><button class="main">Find</button></form>
+ <div class="chips" id="chips"></div>
+</div>
+<div class="band" id="found" hidden aria-live="polite">
+ <h2 id="fh"></h2><p class="soft" id="fp"></p>
+ <div class="two" id="ftwo"><div><ol id="hits"></ol><button class="link" id="more" hidden></button></div>
+  <div class="paste"><h3>Ready for a new chat</h3><p class="soft" id="ptext"></p><pre id="prompt" tabindex="0"></pre>
+   <fieldset class="size" id="size"><legend>Space in the prompt, in tokens. 1,000 are about 700 words.</legend></fieldset><button class="main" id="copy">Copy for ChatGPT or Claude</button></div></div>
+</div>
+<div class="band" id="why">
+ <h2>What is worth storing?</h2><p class="soft">A chat history is mostly long replies. This page stores what you wrote, keeps an outline of long replies and skips small talk.</p>
+ <figure><canvas id="pic" height="330" role="img" aria-label="All messages by month"></canvas><div id="tip" hidden></div>
+  <figcaption><b id="sum"></b> <span class="key a"></span> is stored, <span class="key b"></span> is left out and <span class="key c"></span> is what your question found, with the numbers of the answers above. Choose a line to open its chat.</figcaption></figure>
+ <p class="soft">No AI decides this, only these few rules. The long line is all the text of that kind, the yellow part is what is stored.</p>
+ <div class="rules" id="rules"></div>
+ <div id="all">
+  <div class="pick"><div><h3>Every decision</h3><p class="soft" id="allp"></p></div><div><label class="sr" for="filter">Filter chats by title</label><input type="search" id="filter" placeholder="Filter by title"></div></div>
+  <div id="list"></div><p style="margin-top:16px"><button id="next" hidden>Show more chats</button></p>
+ </div>
+</div>
+<div class="band deep" id="tested">
+ <h2>Does it lose answers? A test with 359 questions</h2>
+ <p>Each question belongs to a chat history of about 500 messages, and it is known which messages hold the answer. The settings were chosen with 120 other questions.</p>
+ <div class="test" id="test"></div>
+ <p>So about a third of the text keeps most answers, but not all of them. These numbers are for the stored text alone. While your export is open, the page can also use the full replies, and the last two numbers are 81% and 87%.</p>
+ <p>Both sides fill the prompt in the same way: the best match first, then your own messages, then the replies. The test counts whether the needed messages are in the prompt. It does not check what an AI then answers. Most of its questions are about things the person said. Questions about the exact words of the AI are the weak point, because long replies are stored only in short.</p>
+ <p>The chats come from <a href="https://github.com/xiaowu0162/LongMemEval">LongMemEval</a>, a public test for the memory of chat assistants.</p>
+</div>
+<script id="core">/*CORE*/</script>
+<script>/*SAMPLE*/</script>
+<script>
+{
+const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), num = n => n.toLocaleString('en'), pct = (a, b) => b ? Math.round(100 * a / b) : 0, many = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
+const day = at => at ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date';
+const RULES = [
+ ['mine', 'What you write', 'Stored in full, up to 400 words. Most answers are in here.'],
+ ['answer', 'Your short answers', 'Stored together with the question of the AI, for example “(Are you allergic to nuts?) Yes”.'],
+ ['gist', 'Long replies of the AI', 'The first sentence, the start of the list points and a few rare words.'],
+ ['all', 'Short replies of the AI', 'Stored in full, they need little space.'],
+ ['small', 'Small talk', 'Skipped, for example “ok”, “thanks” or “You are welcome!”.'],
+ ['again', 'The same message twice', 'Skipped, the first one is stored.'],
+ ['you', 'Your own decisions', 'You changed these yourself, further down.']];
+const REASON = { mine: 'Your own words are stored, up to 400 of them.', answer: 'A short answer, stored together with the question of the AI.', gist: 'A long reply, only its outline is stored.', all: 'Short, so it is stored in full.', small: 'Small talk is skipped.', again: 'You sent the same message before.', you: 'You decided this.' };
+const TEST = /*TEST*/[];
+
+/* ---------- The engine runs beside the page, so that a big export does not freeze it ---------- */
+const wait = new Map(); let calls = 0, direct = null, worker = null, alive = false;
+const send = id => { const c = wait.get(id); if (!direct) return worker.postMessage({ id, name: c.name, args: c.args });
+ setTimeout(async () => { try { c.ok(await direct[c.name](...c.args, say)); } catch (e) { c.bad(e); } wait.delete(id); }, 20); };
+const run = (name, ...args) => new Promise((ok, bad) => { wait.set(++calls, { ok, bad, name, args }); send(calls); });
+const fall = () => { if (alive || direct) return; direct = Memory.engine(); for (const id of wait.keys()) send(id); };
+try {
+ worker = new Worker(URL.createObjectURL(new Blob([$('core').textContent, `
+const E = Memory.engine();
+onmessage = async ({ data: { id, name, args } }) => { try { postMessage({ id, ok: await E[name](...args, t => postMessage({ say: t })) }); } catch (e) { postMessage({ id, bad: e.message }); } };`], { type: 'text/javascript' })));
+ worker.onerror = e => { e.preventDefault(); fall(); };
+ worker.onmessage = ({ data: d }) => { alive = true; if (d.say) return say(d.say); const c = wait.get(d.id); wait.delete(d.id); d.bad === undefined ? c.ok(d.ok) : c.bad(new Error(d.bad)); };
+} catch { fall(); }
+function say(text, bad) { $('say').hidden = !text; $('say').textContent = text || ''; $('say').className = bad ? 'bad' : ''; }
+
+/* ---------- The memory of this browser ---------- */
+const store = (mode, f) => new Promise((ok, bad) => { const o = indexedDB.open('threadrecall', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onerror = () => bad(o.error); o.onsuccess = () => { try { const t = o.result.transaction('kv', mode), r = f(t.objectStore('kv')); t.oncomplete = () => { ok(r.result); o.result.close(); }; t.onerror = t.onabort = () => bad(t.error); } catch (e) { bad(e); } }; });
+/* In Chrome every HTML file on this device can read what a page saves that was opened as a file. There it saves only when the person asks for it. */
+const safe = !/^(file|content):$/.test(location.protocol); let saving = safe, saved = false;
+const keep = async () => { try { const r = await run('save'); await store('readwrite', s => s.put(r, 'memory')); return saved = true; } catch { return false; } };
+const offer = () => { $('unsaved').hidden = saving || !view.own; };
+
+/* ---------- State ---------- */
+let view = null, last = null, shown = 30, budget = 1000, chips = [];
+const open = new Set();
+$('size').insertAdjacentHTML('beforeend', [500, 1000, 2000, 4000].map(b => `<label><input type="radio" name="b" id="b${b}" value="${b}"${b === budget ? ' checked' : ''}>${num(b)}</label>`).join(''));
+$('test').innerHTML = TEST.map(([title, a, b]) => `<div><h3>${title}</h3><div>Store all<span style="width:${a}%"></span><b>${a}%</b></div><div>This page<span class="us" style="width:${b}%"></span><b>${b}%</b></div></div>`).join('');
+
+/* The yellow part of a bar. Nothing stored, nothing yellow. */
+const part = (kept, all) => pct(kept, all) ? `<i style="width:${100 * kept / all}%"></i>` : '';
+function show(v, one, j) {
+ view = v; const s = v.sum;
+ $('sum').textContent = `${many(s.messages, 'message')} in ${many(s.chats, 'chat')}, ${pct(s.kept, s.all)}% of the text is stored.`;
+ $('pic').setAttribute('aria-label', `All messages by month. ${$('sum').textContent} The list "Every decision" below holds the same information.`);
+ const top = Math.max(...Object.values(s.why).map(w => w.all));
+ $('rules').innerHTML = RULES.filter(([k]) => s.why[k]).map(([k, t, p]) => { const w = s.why[k]; return `<div><div><h3>${t}</h3><p>${p}</p></div><div><div class="full" style="width:${100 * w.all / top}%">${part(w.kept, w.all)}</div><span>${many(w.n, 'message')}, ${pct(w.kept, w.all)}% of the text is stored</span></div></div>`; }).join('');
+ $('allp').textContent = v.full ? 'Open a chat to see it. Marked words are stored, grey text is left out. If a decision is wrong, change it.' : 'Of the chats from an earlier visit only the stored text is here. To see everything and to change decisions, open the export again.';
+ draw(); if (one === undefined) list(); else row(one, j);
+}
+
+/* ---------- Picture: every message is a line, its length is the length of the text ---------- */
+const TOP = 40, probe = document.body.appendChild(Object.assign(document.createElement('i'), { hidden: true })), ink = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
+let made = null;
+/* Where every message goes. Only needed again when the chats, a decision or the width change. */
+function arrange(W) {
+ const H = innerWidth < 600 ? 230 : 240, ym = at => { const d = new Date(at); return d.getFullYear() * 12 + d.getMonth(); };
+ const items = []; view.chats.forEach((c, ci) => c.messages.forEach((m, mi) => items.push({ ci, mi, m, t: m.at ? ym(m.at) : null })));
+ const dated = items.filter(i => i.t !== null), lo = dated.reduce((a, i) => Math.min(a, i.t), 1e9), hi = dated.reduce((a, i) => Math.max(a, i.t), 0);
+ const span = dated.length ? hi - lo + 1 : 1, step = [1, 3, 6, 12, 24].find(s => Math.ceil((lo % 12 % s + span) / s) <= Math.max(1, W / 38)) || 24, base = dated.length ? lo - lo % step : 0, n = dated.length ? Math.floor((hi - base) / step) + 1 : 1;
+ const cw = Math.min(W / n, 260), gap = Math.max(3, Math.min(16, cw * .12)), w = cw - gap, months = Array.from({ length: n }, () => []);
+ for (const i of items) months[i.t === null ? 0 : Math.floor((i.t - base) / step)].push(i);
+ const airy = items.length < 400, need = months.map(ms => { let l = 0, c = -1; for (const i of ms) { if (i.ci !== c && c >= 0) l++; c = i.ci; l++; } return l; }), most = Math.max(1, ...need);
+ const lh = airy ? Math.max(4, Math.min(11, .5 * H / most)) : Math.max(3, Math.min(5, H * w / (12 * Math.max(...months.map(m => m.length))))), lines = Math.floor(H / lh);
+ const place = scale => { const out = []; let tall = 0; months.forEach((ms, k) => { let x = 0, y = 0, c = -1; for (const i of ms) { if (airy && c >= 0) { x = 0; y += i.ci === c ? 1 : 2; } c = i.ci; let left = i.m.size / scale, kept = i.m.stored / scale; const first = out.length; while (left > 0) { const len = Math.min(left, w - x); out.push([k, x, y, len, Math.max(0, Math.min(kept, len)), i]); kept -= len; left -= len; x += len; if (x > w - .01) { x = 0; y++; } } i.first = out[first]; } tall = Math.max(tall, x > 0 ? y + 1 : y); }); return { out, tall }; };
+ let a = .05, b = .05;
+ if (airy) { while (place(b).tall > lines) b *= 2; for (let i = 0; i < 9 && b > .05; i++) { const mid = (a + b) / 2; if (place(mid).tall > lines) a = mid; else b = mid; } }
+ else b = Math.max(...months.map(ms => ms.reduce((s, i) => s + i.m.size, 0))) / (w * (lines - 1));
+ return { view, W, items, dated: dated.length > 0, step, base, n, cw, w, airy, lh, b, got: place(b) };
+}
+function draw() {
+ const cv = $('pic'), W = cv.clientWidth; if (!view || !W) return;
+ if (!made || made.view !== view || made.W !== W) made = arrange(W);
+ const { items, dated, step, base, n, cw, w, airy, lh, b, got } = made, dpr = Math.min(devicePixelRatio || 1, 2), g = cv.getContext('2d'), high = TOP + got.tall * lh + 8;
+ cv.style.height = high + 'px'; cv.width = W * dpr; cv.height = high * dpr; g.scale(dpr, dpr); g.clearRect(0, 0, W, high);
+ const C = { bar: ink('--bar'), thin: ink('--thin'), pen: ink('--pen'), onpen: ink('--onpen'), soft: ink('--soft'), ink: ink('--ink'), bg: ink('--bg'), line: ink('--line') }, font = getComputedStyle(document.body).fontFamily;
+ const hit = new Map(); if (last) last.found.slice(0, last.show).forEach((f, i) => f.lines.forEach((l, j) => hit.set(f.chat + ':' + l.x, j ? 0 : i + 1)));
+ const X = r => r[0] * cw + r[1], Y = r => TOP + r[2] * lh, thick = Math.max(2, lh * .66), hair = airy ? 1.5 : 1;
+ g.font = `600 14px ${font}`; g.textBaseline = 'alphabetic';
+ for (let k = 0; k < n; k++) { const t = base + k * step, y = Math.floor(t / 12), m = t % 12; if (!dated) break; g.fillStyle = C.ink; g.fillText(step === 1 ? new Date(y, m).toLocaleDateString('en', { month: 'short' }) : step < 12 ? (step === 3 ? 'Q' + (m / 3 + 1) : 'H' + (m / 6 + 1)) : y, k * cw, 26); if (step < 12 && (k === 0 || m === 0)) { g.fillStyle = C.soft; g.font = `13px ${font}`; g.fillText(y, k * cw, 11); g.font = `600 14px ${font}`; } g.fillStyle = C.line; g.fillRect(k * cw, 33, w, 1); }
+ for (const r of got.out) { const i = r[5], on = hit.has(i.ci + ':' + i.mi), x = X(r), y = Y(r); if (r[3] > r[4]) { g.fillStyle = on ? C.pen : C.thin; g.fillRect(x + r[4], y + (thick - hair) / 2, r[3] - r[4], hair); } if (r[4] > 0) { g.fillStyle = on ? C.pen : C.bar; g.fillRect(x, y, Math.max(1, r[4]), thick); } }
+ const seen = [];
+ for (const i of items) { const k = hit.get(i.ci + ':' + i.mi); if (!k || k > 5) continue; const r = i.first, R = 10; let x = Math.max(R + 1, Math.min(W - R - 1, X(r) + Math.min(w, i.m.size / b) + R + 3)); if (x > r[0] * cw + w) x = r[0] * cw + w - R; const y = Math.max(R + 1, Math.min(high - R - 1, Y(r) + thick / 2)); while (seen.some(s => Math.hypot(s[0] - x, s[1] - y) < 2 * R) && x > R) x -= 2 * R + 2; seen.push([x, y]); g.fillStyle = C.bg; g.beginPath(); g.arc(x, y, R + 2, 0, 7); g.fill(); g.fillStyle = C.pen; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.fillStyle = C.onpen; g.font = `700 13px ${font}`; g.textAlign = 'center'; g.fillText(k, x, y + 4.5); g.textAlign = 'start'; }
+}
+const under = e => { if (!made) return null; const cols = made, runs = made.got.out; const r = $('pic').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, k = Math.floor(x / cols.cw), l = (y - TOP) / cols.lh; let best = null, d = 1e9; for (const s of runs) if (s[0] === k) { const dy = Math.abs(s[2] + .4 - l), dx = x - k * cols.cw - s[1], ox = dx < 0 ? -dx : dx > s[3] ? dx - s[3] : 0, v = dy * cols.lh + ox * .3; if (v < d) { d = v; best = s; } } return d < 16 ? best[5] : null; };
+$('pic').onpointermove = e => { const i = e.pointerType === 'mouse' && under(e), t = $('tip'); t.hidden = !i; if (!i) return; const c = view.chats[i.ci], r = $('pic').getBoundingClientRect(); t.innerHTML = `<b>${esc(c.title)}</b><br>${day(i.m.at)}, ${i.m.me ? 'you' : 'the AI'}<br>${i.m.stored === 0 ? 'Skipped' : `${pct(i.m.stored, i.m.size)}% of ${many(i.m.size, 'letter')} stored`}`; t.style.left = Math.max(0, Math.min(r.width - t.offsetWidth, e.clientX - r.left + 14)) + 'px'; t.style.top = e.clientY - r.top + 18 + 'px'; };
+$('pic').onpointerleave = () => { $('tip').hidden = true; };
+$('pic').onclick = e => { const i = under(e); if (i) go(i.ci); };
+
+/* ---------- Ask ---------- */
+async function ask(q, quiet) {
+ q = q.trim(); if (!q) { last = null; $('found').hidden = true; draw(); return; }
+ const a = await run('ask', q, budget); last = a; $('found').hidden = false; $('ftwo').hidden = !a.found.length;
+ const n = a.found.length, s = a.show = Math.min(5, Math.max(n && 1, a.found.filter(f => !f.weak).length));
+ $('fh').textContent = n ? `${many(s, 'part')} of your chats ${s === 1 ? 'shares' : 'share'} words with “${q}”` : `Nothing about “${q}”`;
+ $('fp').textContent = !n ? 'Try other words, best the words you used in the chat. This search looks for words, not for their meaning.' : a.theirs && a.full ? 'You asked for the words of the AI, so its replies are here in full length.' : a.theirs ? 'You asked for the words of the AI. Its long replies are stored only in short. Open the export again to get them in full.' : 'The search compares words, not meaning. Please check the answer.';
+ $('hits').innerHTML = a.found.map((f, i) => `<li${i >= s ? ' hidden' : ''}><button class="link" data-go="${f.chat}">${esc(f.title)}</button> <span class="soft">${day(f.at)}</span>${f.lines.map(l => `<p><b class="w">${l.me ? 'You' : 'AI'}:</b> ${l.parts.map(([t, on]) => on ? `<i>${esc(t)}</i>` : esc(t)).join('')}</p>`).join('')}</li>`).join('');
+ $('more').hidden = n === s; $('more').textContent = `Show ${n - s === 1 ? '1 weaker match. It is' : `${num(n - s)} weaker matches. They are`} in the prompt too`;
+ $('ptext').textContent = `About ${num(a.tokens)} tokens with ${many(n, 'part')} of your chats.${a.whole < n ? ` With the full replies, only ${a.whole || 'a part of one'} would fit.` : ''} Paste this into a new chat and the AI knows what you know.`;
+ $('prompt').textContent = a.prompt; $('copy').textContent = 'Copy for ChatGPT or Claude'; draw();
+ if (!quiet) $('found').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+}
+/* On a phone the keyboard would stay open and cover the answers */
+$('form').onsubmit = e => { e.preventDefault(); if (matchMedia('(pointer:coarse)').matches) $('q').blur(); ask($('q').value); };
+$('q').oninput = () => { if (!$('q').value) ask(''); };
+$('size').onchange = e => { budget = +e.target.value; if (last) ask(last.q, true); };
+$('chips').onclick = e => { const b = e.target.closest('button'); if (b) { $('q').value = chips[b.dataset.i]; ask($('q').value); } };
+$('more').onclick = () => { for (const l of $('hits').children) l.hidden = false; $('more').hidden = true; last.show = last.found.length; draw(); };
+$('hits').onclick = e => { const b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go); };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('prompt').textContent); $('copy').textContent = 'Copied. Now paste it into a new chat'; } catch { const r = document.createRange(); r.selectNodeContents($('prompt')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent = 'Press Ctrl+C now, the text is selected'; } };
+
+/* ---------- List of chats ---------- */
+const mini = c => { const all = c.messages.reduce((s, m) => s + m.size, 0), kept = c.messages.reduce((s, m) => s + m.stored, 0); return `<span class="full mini" role="img" aria-label="${pct(kept, all)}% stored">${part(kept, all)}</span>`; };
+/* After a decision only this chat changes, so that the list does not jump */
+const row = (i, j) => { const d = $('c' + i); if (d) { d.querySelector('.mini').outerHTML = mini(view.chats[i]); return fill(d, j); } };
+function list() {
+ const f = $('filter').value.trim().toLowerCase(), order = view.chats.map((c, i) => i).filter(i => !f || view.chats[i].title.toLowerCase().includes(f)).reverse();
+ $('list').innerHTML = order.slice(0, shown).map(i => { const c = view.chats[i]; return `<details class="chat" id="c${i}" data-i="${i}"${open.has(i) ? ' open' : ''}><summary><span>${day(c.at)}</span><b>${esc(c.title)}</b><span>${many(c.messages.length, 'message')}</span>${mini(c)}</summary><div class="in"></div></details>`; }).join('') || '<p class="soft">No chat has this word in its title.</p>';
+ $('next').hidden = order.length <= shown;
+}
+async function fill(d, j) {
+ const i = +d.dataset.i, c = await run('chat', i), box = d.querySelector('.in');
+ box.innerHTML = c.messages.map((m, j) => `<div class="msg${m.me ? ' me' : ''}"><h4>${m.me ? 'You' : 'AI'}</h4><div class="t${m.size > 1100 ? ' clip' : ''}">${m.parts.map(([t, k]) => k ? `<mark>${esc(t)}</mark>` : esc(t)).join('') || 'Skipped, the text is only in your export.'}</div><p class="y">${REASON[m.why]}${m.size > 1100 ? '<button class="link" data-long>Show the whole message</button>' : ''}${c.full ? m.why === 'you' ? `<button class="link" data-set="" data-j="${j}">Undo</button>` : `${m.how !== 'full' ? `<button class="link" data-set="full" data-j="${j}">Store all of it</button>` : ''}${m.how !== 'skip' ? `<button class="link" data-set="skip" data-j="${j}">Skip it</button>` : ''}` : ''}</p></div>`).join('');
+ if (j !== undefined) box.querySelector(`[data-j="${j}"]`)?.focus({ preventScroll: true });
+}
+$('list').addEventListener('toggle', e => { const d = e.target, i = +d.dataset.i; if (d.open) { open.add(i); fill(d); } else open.delete(i); }, true);
+$('list').onclick = async e => {
+ const b = e.target.closest('button'); if (!b) return;
+ if (b.dataset.long !== undefined) { b.closest('.msg').querySelector('.t').classList.remove('clip'); b.remove(); return; }
+ const i = +b.closest('details').dataset.i, j = +b.dataset.j; b.disabled = true;
+ const v = await run('set', i, j, b.dataset.set || null); show(v, i, j); if (last) ask(last.q, true); if (v.own && saving) keep();
+};
+function go(i) { open.add(i); if (!$('c' + i)) { $('filter').value = ''; shown = Math.max(shown, view.chats.length - i); list(); } const d = $('c' + i); d.open = true; d.scrollIntoView({ block: 'start' }); d.querySelector('summary').focus({ preventScroll: true }); }
+$('filter').oninput = () => { shown = 30; list(); };
+$('next').onclick = () => { shown += 60; list(); };
+
+/* ---------- Open, save, delete, start ---------- */
+const suggest = v => { chips = v.own ? [...new Set(v.chats.slice(-40).reverse().map(c => c.title).filter(t => t !== 'No title' && t.length < 46))].slice(0, 4) : SAMPLE_QUESTIONS; $('chips').innerHTML = chips.map((c, i) => `<button type="button" data-i="${i}">${esc(c)}</button>`).join(''); };
+function begin(v, who) {
+ open.clear(); shown = 30; last = null; $('filter').value = ''; $('found').hidden = $('sure').hidden = true; if (!v.own) open.add(v.chats.findIndex(c => c.title === 'Better search at work'));
+ $('who').textContent = who; $('delete').hidden = !v.own; $('pick').textContent = v.own ? 'Open another file' : 'Open your own chats'; $('ql').textContent = v.own ? 'Ask your chats' : 'Try it with these example chats';
+ show(v); suggest(v); offer();
+}
+const NO = 'This browser does not let the page save the memory, so please open the export again next time.';
+async function take(files) {
+ if (!files.length) return; say('Opening the file');
+ try {
+  const v = await run('open', [...files]), all = v.sum.chats, { added, changed } = v.news || {}; begin(v, 'Your chats are open.'); $('q').value = '';
+  const done = v.news ? `Done: ${added ? many(added, 'new chat') : 'no new chats'}${changed ? `, ${num(changed)} changed` : ''}${added < all ? `, ${num(all)} in all` : ''}.` : 'Done.';
+  say(saving ? `${done} ${await keep() ? 'The memory is saved in this browser, so next time you can ask at once.' : NO}` : done);
+ } catch (e) { say(e.message, true); }
+ $('file').value = '';
+}
+$('file').onchange = e => take(e.target.files);
+let depth = 0; const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+addEventListener('dragenter', e => { if (hasFiles(e)) { depth++; document.body.classList.add('over'); } });
+addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('over'); } });
+addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; document.body.classList.remove('over'); take(e.dataTransfer.files); });
+$('save').onclick = async () => { saving = await keep(); offer(); say(saving ? 'Saved. Next time you can ask at once.' : NO); if (saving) $('say').focus(); };
+/* The question before deleting. The focus goes to the answer that keeps the chats, and back. */
+const sure = on => { $('sure').hidden = !on; $(on ? 'no' : 'delete').focus(); };
+$('delete').onclick = () => sure(true); $('no').onclick = () => sure(false);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sure').hidden) sure(false); });
+/* First the page lets go of the chats, then the browser. So a decision that is just being saved is deleted too. */
+$('yes').onclick = async () => {
+ await sample(); $('file').focus();
+ try { await store('readwrite', s => s.delete('memory')); } catch { if (saved) return say('This browser did not delete your chats. Please delete the data of this page in the settings of the browser.', true); }
+ saving = safe; saved = false; say('Deleted. Your export file is still where you saved it.');
+};
+async function sample(q) { begin(await run('sample', SAMPLE), 'Example chats, all invented.'); $('q').value = q ?? SAMPLE_QUESTIONS[0]; await ask($('q').value, true); }
+async function start(old) {
+ let mine = null; try { mine = await store('readonly', s => s.get('memory')); } catch {}
+ if (mine) try { const v = await run('restore', mine); saving = saved = true; begin(v, 'Your chats from your last visit.'); if (old.q) { $('q').value = old.q; await ask(old.q, true); } return; } catch {}
+ await sample(old.q);
+}
+let wide = 0; new ResizeObserver(() => { if ($('pic').clientWidth !== wide) { wide = $('pic').clientWidth; draw(); } }).observe($('pic'));
+new MutationObserver(draw).observe(document.documentElement, { attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw);
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ q: $('q').value })); hot?.ready ? hot.ready(d => start(d || {})) : start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>
