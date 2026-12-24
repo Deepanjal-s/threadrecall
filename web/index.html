@@ -325,23 +325,30 @@ function search(mem, question) {
 /* "What did you recommend?" asks for the words of the AI: then the prompt gets the original reply. */
 const THEIRS = /\byour\s+(?:suggestion|recommendation|advice|answer|response|list)s?\b|\byou\s+(?:(?:previously|earlier)\s+)?(?:said|say|told|tell|mention(?:ed)?|recommend(?:ed)?|suggest(?:ed)?|gave|give|list(?:ed)?|provid(?:e|ed)|explain(?:ed)?)\b|\bremind me\b|\b(?:our|the|a) (?:previous|last|earlier|old|past) (?:\w+ )?(?:conversation|chat|discussion)s?\b|\bwe (?:finally |previously )?(?:discussed|talked|decided)\b/i;
 const asksForReply = q => THEIRS.test(q.replace(/\b(?:can|could|would|will)\s+you\b/gi, ' '));
-const cost = lines => lines.reduce((s, l) => s + tokens(l.text), 0);
-/* Takes the best entries until the prompt is full. open = use the original replies of the AI. */
+const theirs = l => l.m.role !== 'user', said = l => (theirs(l) ? 'AI: ' : 'Me: ') + l.text;
+const label = (chat, m) => `[${(m.at || chat.at || 'no date').slice(0, 10)}, ${chat.title}]\n`;
+/* What goes into the prompt, each from the best match to the weakest while there is space: first the best match, then what
+   the person said, then the replies of the AI. The person's messages are short and hold most of the facts, and one long
+   reply would push many of them out. open = the original replies of the three best matches go before all that. */
 function pack(mem, hits, budget = 1000, open = false) {
-  const out = []; let left = budget;
-  for (const h of hits) {
-    const c = mem.chats[h.chat], lines = h.at.map(x => { const m = c.messages[x]; return { m, x, text: open && m.role !== 'user' && m.text ? m.text : m.kept }; });
-    if (cost(lines) > left) {
-      if (!out.length) { let room = budget * 4; for (const l of lines) { l.text = l.text.slice(0, room); room -= l.text.length; } out.push({ hit: h, chat: c, lines }); }
-      break;
-    }
-    left -= cost(lines); out.push({ hit: h, chat: c, lines });
-  }
-  return out;
+  const all = hits.map(hit => { const chat = mem.chats[hit.chat]; return { hit, chat, lines: hit.at.map(x => { const m = chat.messages[x]; return { m, x, text: open && m.role !== 'user' && m.text ? m.text : m.kept }; }) }; });
+  const taken = new Set(), used = new Set(); let left = budget;
+  const add = (f, l, cut) => {
+    if (left < 8 || taken.has(l)) return;
+    const head = used.has(f) ? 0 : tokens(label(f.chat, f.lines[0].m)), room = left - head;
+    if (tokens(said(l)) > room) { if (!cut || room < 20) return; l.text = l.text.slice(0, room * 4 - 4).replace(/[\ud800-\udbff]$/, ''); }
+    left -= head + tokens(said(l)); taken.add(l); used.add(f);
+  };
+  for (const f of all.slice(0, 1)) for (const l of f.lines) if (open || !theirs(l) || tokens(l.text) <= budget / 3) add(f, l, true);
+  if (open) for (const f of all.slice(1, 3)) for (const l of f.lines) if (theirs(l)) add(f, l);
+  for (const f of all) for (const l of f.lines) if (!theirs(l)) add(f, l);
+  for (const f of all) for (const l of f.lines) if (theirs(l)) add(f, l);
+  if (!taken.size) for (const f of all.slice(0, 1)) for (const l of f.lines) add(f, l, true);
+  return all.filter(f => used.has(f)).map(f => ({ ...f, lines: f.lines.filter(l => taken.has(l)) }));
 }
 function prompt(found, question) {
-  const by = [...found].sort((a, b) => ((a.lines[0].m.at || a.chat.at || '') < (b.lines[0].m.at || b.chat.at || '') ? -1 : 1));
-  return 'These are parts of my earlier chats. Use them only if they help with my question.\n\n' + by.map(f => `[${(f.lines[0].m.at || f.chat.at || 'no date').slice(0, 10)}, ${f.chat.title}]\n` + f.lines.map(l => (l.m.role === 'user' ? 'Me: ' : 'AI: ') + l.text).join('\n')).join('\n\n') + `\n\nMy question: ${question}`;
+  const time = f => f.lines[0].m.at || f.chat.at || '', by = [...found].sort((a, b) => time(a) < time(b) ? -1 : 1);
+  return 'These are parts of my earlier chats. Use them only if they help with my question.\n\n' + by.map(f => label(f.chat, f.lines[0].m) + f.lines.map(said).join('\n')).join('\n\n') + `\n\nMy question: ${question}`;
 }
 /* ---------- 5. What the page asks for ---------- */
 /* Cuts a message into pieces: [text, 1 = stored, 2 = stored as a rare word, 0 = left out] */
@@ -378,9 +385,9 @@ function engine() {
       mark(c, j, how, mem.df); mem = { ...mem, sum: total(mem.chats), ...index(mem.chats) }; return view();
     },
     ask(q, budget = 1000) {
-      const hits = search(mem, q), theirs = asksForReply(q), found = pack(mem, hits, budget, theirs && full), text = found.length ? prompt(found, q) : '', ask = terms(q);
-      let left = budget, whole = 0; for (const f of found) { left -= f.lines.reduce((s, l) => s + Math.ceil(l.m.size / 4), 0); if (left < 0) break; whole++; }
-      return { q, budget, theirs, full, hits: hits.length, whole, prompt: text, tokens: tokens(text), found: found.map(f => ({ chat: f.hit.chat, title: f.chat.title, at: f.lines[0].m.at || f.chat.at, lines: f.lines.map(l => ({ x: l.x, me: l.m.role === 'user', cut: l.text.length < l.m.size, parts: lit(l.text, ask) })) })) };
+      const hits = search(mem, q), asked = asksForReply(q), found = pack(mem, hits, budget, asked && full), text = found.length ? prompt(found, q) : '', ask = terms(q);
+      let left = budget, whole = 0; for (const f of found) { left -= f.hit.at.reduce((s, x) => s + Math.ceil(f.chat.messages[x].size / 4), 0); if (left < 0) break; whole++; }
+      return { q, budget, theirs: asked, full, hits: hits.length, whole, prompt: text, tokens: tokens(text), found: found.map(f => ({ chat: f.hit.chat, title: f.chat.title, at: f.lines[0].m.at || f.chat.at, lines: f.lines.map(l => ({ x: l.x, me: l.m.role === 'user', cut: l.text.length < l.m.size, parts: lit(l.text, ask) })) })) };
     },
   };
 }
@@ -571,7 +578,7 @@ async function ask(q, quiet) {
  $('fp').textContent = !n ? 'Try other words, best the words you used in the chat. This search looks for words, not for their meaning.' : a.theirs && a.full ? 'You asked for the words of the AI, so its replies are here in full length.' : a.theirs ? 'You asked for the words of the AI. Its long replies are stored only in short. Open the export again to get them in full.' : 'The best match comes first.';
  $('hits').innerHTML = a.found.map((f, i) => `<li${i > 4 ? ' hidden' : ''}><button class="link" data-go="${f.chat}">${esc(f.title)}</button> <span class="soft">${day(f.at)}</span>${f.lines.map(l => `<p><b class="w">${l.me ? 'You' : 'AI'}:</b> ${l.parts.map(([t, on]) => on ? `<i>${esc(t)}</i>` : esc(t)).join('')}</p>`).join('')}</li>`).join('');
  $('more').hidden = n < 6; $('more').textContent = `Show the other ${n - 5}`;
- $('ptext').textContent = `About ${num(a.tokens)} tokens.${a.whole < n ? ` With every word stored, only ${a.whole || 'a part of one'} of these ${n} parts would fit.` : ''} Paste this into a new chat and the AI knows what you know.`;
+ $('ptext').textContent = `About ${num(a.tokens)} tokens.${a.whole < n ? ` With the full replies, only ${a.whole || 'a part of one'} of these ${n} parts would fit.` : ''} Paste this into a new chat and the AI knows what you know.`;
  $('prompt').textContent = a.prompt; $('copy').textContent = 'Copy for ChatGPT or Claude'; draw();
  if (!quiet) $('found').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
 }

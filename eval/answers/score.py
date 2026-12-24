@@ -1,4 +1,4 @@
-"""Score the downloaded output of the notebook: python eval/answers/score.py OUTPUT_FOLDER [--write results.json]"""
+"""Score the downloaded output of the notebooks: python eval/answers/score.py FOLDER [FOLDER ...] [--write results.json]"""
 import argparse
 import json
 import random
@@ -6,8 +6,12 @@ from collections import defaultdict
 from math import comb
 from pathlib import Path
 
-ORDER = ("all_1000", "late_1000", "memory_1000", "rule_1000", "all_4000", "late_4000", "memory_4000", "rule_4000", "all_top5")
-TESTS = (("rule_1000", "all_1000"), ("rule_4000", "all_4000"), ("rule_1000", "all_top5"))
+ORDER = ("usual_1000", "mine_1000", "all_1000", "late_1000", "rule_1000", "memory_1000", "usual_top5", "usual_4000", "all_4000", "rule_4000", "memory_4000")
+SAME = ("rule_1000", "all_1000")  # expected to be about equal: at most MARGIN worse
+MARGIN = 0.05
+TESTS = (("rule_1000", "usual_1000"), ("rule_1000", "usual_top5"))
+MORE = (("rule_4000", "all_4000"), ("rule_4000", "usual_4000"), ("all_1000", "usual_1000"), ("rule_1000", "late_1000"), ("rule_1000", "mine_1000"),
+        ("rule_1000", "memory_1000"))
 
 
 def sign_test(better, worse):
@@ -38,13 +42,14 @@ def compare(correct, first, second):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path)
+    parser.add_argument("folder", type=Path, nargs="+")
     parser.add_argument("--write", type=Path)
     args = parser.parse_args()
     read = lambda path: [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    answers = {(row["qid"], row["ids"][0]): row for path in sorted(args.folder.glob("answers_[0-9].jsonl")) for row in read(path)}
+    answers = {(row["qid"], row["ids"][0]): row for folder in args.folder
+               for path in sorted(folder.glob("answers_[0-9].jsonl")) for row in read(path)}
     correct, tokens = defaultdict(dict), defaultdict(list)
-    for row in read(args.folder / "contexts.jsonl"):
+    for row in (row for folder in args.folder for row in read(folder / "contexts.jsonl")):
         answer = answers[row["qid"], row["ids"][0]]
         if answer["answer"] == "[OOM]":
             raise SystemExit(f"{row['qid']} {row['arm']}: the reader ran out of memory")
@@ -59,16 +64,19 @@ def main():
     tests = [compare(correct, *pair) for pair in TESTS]
     for test, adjusted in zip(tests, holm([test["p"] for test in tests])):
         test["holm"] = adjusted
-    more = [compare(correct, *pair) for pair in (
-        ("late_1000", "all_1000"), ("rule_1000", "late_1000"), ("rule_1000", "memory_1000"), ("rule_4000", "late_4000"), ("rule_4000", "memory_4000"))]
-    for title, rows in (("Planned tests", tests), ("To explain them (not corrected)", more)):
-        print(f"\n{title}")
+    more = [compare(correct, *pair) for pair in MORE]
+    same = compare(correct, *SAME)
+    verdict = "yes" if same["interval"][0] > -MARGIN else "not shown"
+    print(f"\nPlanned: is the rule at most {MARGIN:.0%} worse than storing everything? {verdict}")
+    for title, rows in (("", [same]), ("Planned tests", tests), ("To explain them (not corrected)", more)):
+        if title:
+            print(f"\n{title}")
         for row in rows:
             low, high = row["interval"]
             print(f"{row['first']:>10} against {row['second']:12} {row['difference']:+6.1%} [{low:+.1%}, {high:+.1%}]  "
                   f"{row['better']} better, {row['worse']} worse, p = {row['p']:.3g}" + (f", Holm {row['holm']:.3g}" if "holm" in row else ""))
     if args.write:
-        args.write.write_text(json.dumps({"tests": tests, "more": more, "tokens": {arm: sum(tokens[arm]) / len(tokens[arm]) for arm in arms},
+        args.write.write_text(json.dumps({"same": same, "tests": tests, "more": more, "tokens": {arm: sum(tokens[arm]) / len(tokens[arm]) for arm in arms},
                                           "questions": {qid: {arm: int(row[arm]) for arm in arms} for qid, row in sorted(correct.items())}}, indent=1) + "\n")
 
 

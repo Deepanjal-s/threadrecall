@@ -223,7 +223,7 @@ async function ask(q, quiet) {
  $('fp').textContent = !n ? 'Try other words, best the words you used in the chat. This search looks for words, not for their meaning.' : a.theirs && a.full ? 'You asked for the words of the AI, so its replies are here in full length.' : a.theirs ? 'You asked for the words of the AI. Its long replies are stored only in short. Open the export again to get them in full.' : 'The best match comes first.';
  $('hits').innerHTML = a.found.map((f, i) => `<li${i > 4 ? ' hidden' : ''}><button class="link" data-go="${f.chat}">${esc(f.title)}</button> <span class="soft">${day(f.at)}</span>${f.lines.map(l => `<p><b class="w">${l.me ? 'You' : 'AI'}:</b> ${l.parts.map(([t, on]) => on ? `<i>${esc(t)}</i>` : esc(t)).join('')}</p>`).join('')}</li>`).join('');
  $('more').hidden = n < 6; $('more').textContent = `Show the other ${n - 5}`;
- $('ptext').textContent = `About ${num(a.tokens)} tokens.${a.whole < n ? ` With every word stored, only ${a.whole || 'a part of one'} of these ${n} parts would fit.` : ''} Paste this into a new chat and the AI knows what you know.`;
+ $('ptext').textContent = `About ${num(a.tokens)} tokens.${a.whole < n ? ` With the full replies, only ${a.whole || 'a part of one'} of these ${n} parts would fit.` : ''} Paste this into a new chat and the AI knows what you know.`;
  $('prompt').textContent = a.prompt; $('copy').textContent = 'Copy for ChatGPT or Claude'; draw();
  if (!quiet) $('found').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
 }

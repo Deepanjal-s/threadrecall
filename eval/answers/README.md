@@ -10,24 +10,29 @@ the tables in [eval/README.md](../README.md). Every arm uses the same search (`w
 
 | Arm | What is stored | What goes into the prompt |
 |---|---|---|
-| `all` | every message in full | the best entries, in full |
-| `rule` | what the storing rule keeps | the best entries as stored; full replies if the question asks for the AI's words |
-| `memory` | what the storing rule keeps | the best entries as stored |
-| `late` | every message in full | the entries that the full text finds, shortened when the prompt is written |
-| `all_top5` | every message in full | the five best entries, whatever their size |
+| `usual` | every message in full | the best entries with their full replies, the last one is cut to fit |
+| `all` | every message in full | filled like the page does it: the best match, then the person's messages, then the replies |
+| `rule` | what the storing rule keeps | filled like the page does it; original replies if the question asks for the AI's words |
+| `memory` | what the storing rule keeps | the same without original replies (the export is not at hand) |
+| `mine` | every message in full | only the person's messages |
+| `late` | every message in full | everything is searched, replies are shortened when the prompt is written |
+| `usual_top5` | every message in full | the five best entries, whatever their size (about 2,600 tokens) |
 
-`all`, `rule`, `memory` and `late` run with 1,000 and 4,000 tokens for the chats.
+`usual`, `all`, `rule` and `memory` run with 1,000 and 4,000 tokens for the chats, `mine` and `late` with 1,000.
 
 Predictions:
 
-1. With 1,000 tokens, `rule` answers more questions correctly than `all`.
-2. With 4,000 tokens, `rule` and `all` do not differ clearly.
-3. With 1,000 tokens, `rule` is not clearly worse than `all_top5`, which needs about 2,600 tokens.
+1. With 1,000 tokens, `rule` is about as good as `all`, although it stores 35% of the text. This counts as shown if the
+   lower end of the 95% interval of the difference is above -5 points.
+2. With 1,000 tokens, `rule` answers more questions correctly than `usual`.
+3. With 1,000 tokens, `rule` is not clearly worse than `usual_top5`, which needs more than twice the space.
 
-Each comparison is a sign test on the questions where only one arm is right (two-sided), corrected for three tests with
-Holm's method. "Clearly" means p < 0.05 after the correction. For 2 and 3 the 95% interval of the difference is reported
-too, because a missing difference is no proof that both are equal. `memory` and `late` explain where a difference comes
-from and are not part of the three tests.
+2 and 3 are sign tests on the questions where only one arm is right (two-sided), corrected for two tests with Holm's
+method. "Clearly" means p < 0.05 after the correction. All other comparisons only explain where a difference comes from.
+
+An earlier version of this plan compared the rule with "all text, stop at the first entry that does not fit". That was
+unfair, because one long reply then ends the prompt. It was replaced before the full run. A trial with 8 of the 359
+questions had run with the earlier arms to see that the notebook works.
 
 Known limits: one small reader that also acts as judge, one dataset, and mostly questions about what the person said.
 
@@ -36,6 +41,7 @@ Known limits: one small reader that also acts as judge, one dataset, and mostly 
 ```sh
 node eval/answers/spec.mjs longmemeval_s_cleaned.json spec.json
 python eval/answers/build_kernel.py spec.json LAB/kaggle/answer-accuracy/build_kernel.py kernel KAGGLE_USER
+python eval/answers/score.py OUTPUT_FOLDER
 ```
 
 `build_kernel.py` takes the reader and the judge from the earlier experiment without changes.
