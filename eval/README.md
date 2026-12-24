@@ -83,12 +83,13 @@ by default. Hybrid k=10 has the highest recall here but not the highest accuracy
 
 ## What to store: a third of the text, 359 questions (2026-12-24)
 
-Most of a chat history is long replies. The storing rule (`src/threadrecall/sift.py`, the same in `web/src/core.js`) keeps
-what the person says about themselves up to 400 words, 25 words of general questions and an outline of long replies, and
-skips small talk. Its settings were chosen with 120 LongMemEval_s questions ([list](what_to_store_practice.json)). All
-numbers here come from the 359 other questions with evidence, about 490 messages of history each.
+Most of a chat history is long replies. The storing rule (`src/threadrecall/sift.py`, the same in `web/src/core.js`)
+keeps what the person writes (up to 400 words of a message), stores a short answer together with the question of the AI,
+keeps an outline of long replies, and skips small talk. Its settings were chosen with 120 LongMemEval_s questions
+([list](what_to_store_practice.json)). All numbers here come from the 359 other questions with evidence, about 490
+messages of history each.
 
-**35.0% of the text is stored, and the answer is still in it for 93.6% of the questions.**
+**35.7% of the text is stored, and the answer is still in it for 94.2% of the questions.**
 
 An answer counts as found if the prompt holds a needed message of every session that has a part of the answer. If a
 message was shortened, at least 80% of the words of the known answer that were in it must still be there.
@@ -99,14 +100,17 @@ message was shortened, at least 80% of the words of the known answer that were i
 |---|---:|---:|---:|---:|---:|
 | everything; best entries with full replies | 26.7% | 44.8% | 63.0% | 74.7% | 34 of 37 |
 | everything; the person's messages first | 72.4% | 83.6% | 86.4% | 89.4% | 34 of 37 |
-| the rule; the person's messages first, original replies from the export when asked for | 70.2% | 81.1% | 86.4% | 86.9% | 30 of 37 |
-| the rule alone; the person's messages first | 66.9% | 76.6% | 80.8% | 81.1% | 14 of 37 |
+| the rule; the person's messages first, original replies from the export when asked for | 70.5% | 81.1% | 86.4% | 87.2% | 31 of 37 |
+| the rule alone; the person's messages first | 67.1% | 76.6% | 80.8% | 81.3% | 15 of 37 |
+| only the person's messages (12.6% of the text) | 66.6% | 71.9% | 74.9% | 75.8% | 3 of 37 |
 
 - The order in the prompt matters more than the amount that is stored. Long replies fill a small prompt, so the best match
   goes first, then what the person said, then the replies. This order was also chosen with the 120 questions.
-- Question by question at 1,000 tokens, the rule with the export at hand is better than everything stored on 8 questions and
-  worse on 17.
+- Question by question at 1,000 tokens, the rule with the export at hand is better than everything stored on 7 questions
+  and worse on 16.
 - Where the rule loses: questions about the exact words of the AI, if the original export is not at hand.
+- What the person wrote is an eighth of the text and holds most answers. In a prompt of 500 tokens it does as well as the
+  whole rule. The outlines of the replies start to pay off from 1,000 tokens.
 
 ### With the import command
 
@@ -114,21 +118,28 @@ message was shortened, at least 80% of the words of the known answer that were i
 
 | Recall | Everything stored | Tokens | The rule | Tokens | Rule better / worse |
 |---|---:|---:|---:|---:|---:|
-| 5 exchanges | 66.6% | 2,772 | 60.4% | 711 | 15 / 37 |
-| 10 exchanges | 78.6% | 5,594 | 69.9% | 1,422 | 7 / 38 |
-| 20 exchanges | 85.2% | 11,120 | 78.8% | 2,839 | 9 / 32 |
-| `--tokens 500` | 65.5% | 437 | 57.9% | 435 | 15 / 42 |
-| `--tokens 1000` | 78.0% | 889 | 72.4% | 883 | 7 / 27 |
-| `--tokens 2000` | 84.4% | 1,809 | 81.3% | 1,785 | 13 / 24 |
-| `--tokens 4000` | 88.3% | 3,633 | 86.1% | 3,588 | 11 / 19 |
+| 5 exchanges | 66.6% | 2,772 | 60.7% | 720 | 16 / 37 |
+| 10 exchanges | 78.6% | 5,594 | 70.2% | 1,443 | 8 / 38 |
+| 20 exchanges | 85.2% | 11,120 | 79.4% | 2,882 | 9 / 30 |
+| `--tokens 500` | 64.3% | 440 | 58.8% | 435 | 21 / 41 |
+| `--tokens 1000` | 76.9% | 893 | 72.1% | 884 | 13 / 30 |
+| `--tokens 2000` | 84.4% | 1,812 | 81.3% | 1,786 | 15 / 26 |
+| `--tokens 4000` | 88.3% | 3,633 | 85.5% | 3,594 | 9 / 19 |
 
-At 1,000 tokens the 37 questions about the AI's words go from 25 to 12, the 322 others from 255 to 248.
+At 1,000 tokens the 37 questions about the AI's words go from 29 to 12. The 322 others stay at 247.
 
 ### Limits
 
 - This counts whether the needed messages are in the prompt, not whether a model then answers correctly. The test with a
   model is described in [answers/README.md](answers/README.md).
 - One dataset. 90% of its questions are about what the person said or did, which favours storing the person's messages.
+- The rule was changed once after its first results on these 359 questions were known. A review had found that it lost
+  facts, such as a plain "Yes" to a question of the AI, so it was made simpler and now keeps more. The numbers moved by
+  less than one point.
+- A simpler cut is about as good here: the person's messages and the first 72 words of every reply need the same space and
+  find the answer about as often (independent check in
+  [memory-recall-bench](https://github.com/Deepanjal-s/memory-recall-bench)). The rare words behind an outline bring one
+  to three points.
 - LongMemEval has no chat titles. The page and the import use them in the search; that part is not measured.
 
 ```sh
@@ -136,5 +147,6 @@ node eval/what_to_store.mjs longmemeval_s_cleaned.json
 python eval/what_to_store_import.py longmemeval_s_cleaned.json
 ```
 
-Both read the cleaned data file of [LongMemEval](https://github.com/xiaowu0162/LongMemEval) and take about a minute.
-Results per question of the first: [results_what_to_store.json](results_what_to_store.json).
+Both read the cleaned data file of [LongMemEval](https://github.com/xiaowu0162/LongMemEval) and take two to three minutes
+with two processes, each with about 1.5 GB of memory. Results per question of the first:
+[results_what_to_store.json](results_what_to_store.json).

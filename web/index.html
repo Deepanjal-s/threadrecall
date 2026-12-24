@@ -128,7 +128,8 @@ details.chat{border-top:1px solid var(--line)}details.chat:last-of-type{border-b
  <h2>Does it lose answers? A test with 359 questions</h2>
  <p>Each question belongs to a chat history of about 500 messages, and it is known which messages hold the answer. The settings were chosen with 120 other questions.</p>
  <div class="test" id="test"></div>
- <p>So a third of the text does almost as well as all of it. For about 6 of 100 questions the answer is no longer in the memory. Both sides fill the prompt in the same way: the best match first, then your own messages, then the replies. The test counts whether the needed messages are in the prompt. It does not check what an AI then answers. Most of its questions are about things the person said. When a question asks for the words of the AI, the page needs the export itself, because long replies are not stored in full.</p>
+ <p>So about a third of the text keeps most answers, but not all of them. These numbers are for the stored text alone. While your export is open, the page can also use the full replies, and the last two numbers are 81% and 87%.</p>
+ <p>Both sides fill the prompt in the same way: the best match first, then your own messages, then the replies. The test counts whether the needed messages are in the prompt. It does not check what an AI then answers. Most of its questions are about things the person said. Questions about the exact words of the AI are the weak point, because long replies are stored only in short.</p>
  <p>The chats come from <a href="https://github.com/xiaowu0162/LongMemEval">LongMemEval</a>, a public test for the memory of chat assistants.</p>
 </div>
 <script id="core">/* The memory itself: read an export, decide what to store, search it, build a short prompt.
@@ -533,7 +534,7 @@ if (typeof module !== 'undefined') module.exports = { SAMPLE, SAMPLE_QUESTIONS }
 const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), num = n => n.toLocaleString('en'), pct = (a, b) => b ? Math.round(100 * a / b) : 0, many = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
 const day = at => at ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date';
 const RULES = [
- ['mine', 'What you write', 'Stored in full, up to 400 words. Almost every answer is in here.'],
+ ['mine', 'What you write', 'Stored in full, up to 400 words. Most answers are in here.'],
  ['answer', 'Your short answers', 'Stored together with the question of the AI, for example “(Are you allergic to nuts?) Yes”.'],
  ['gist', 'Long replies of the AI', 'The first sentence, the start of the list points and a few rare words.'],
  ['all', 'Short replies of the AI', 'Stored in full, they need little space.'],
@@ -541,7 +542,7 @@ const RULES = [
  ['again', 'The same message twice', 'Skipped, the first one is stored.'],
  ['you', 'Your own decisions', 'You changed these yourself, further down.']];
 const REASON = { mine: 'Your own words are stored, up to 400 of them.', answer: 'A short answer, stored together with the question of the AI.', gist: 'A long reply, only its outline is stored.', all: 'Short, so it is stored in full.', small: 'Small talk is skipped.', again: 'You sent the same message before.', you: 'You decided this.' };
-const TEST = [["Text that is stored",100,35],["The answer is still in the memory",100,94],["A prompt of 1,000 tokens holds all that is needed",84,81],["A prompt of 4,000 tokens holds all that is needed",89,87]];
+const TEST = [["Text that is stored",100,36],["The answer is still in the memory",100,94],["A prompt of 1,000 tokens holds all that is needed",84,77],["A prompt of 4,000 tokens holds all that is needed",89,81]];
 
 /* ---------- The engine runs beside the page, so that a big export does not freeze it ---------- */
 const wait = new Map(); let calls = 0, direct = null, worker = null, alive = false;

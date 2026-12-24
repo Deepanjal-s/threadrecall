@@ -55,9 +55,9 @@ like this stays complete.
 `Memory(...).import_chats("chatgpt-export.zip")` and `memory.context(question, max_tokens=1000)`.
 
 **What it costs and what it brings.** On 359 questions of LongMemEval that were not used to choose the settings, the import stores
-**35% of the text**, and for 94 of 100 questions the answer is still in the memory. With `--tokens 1000` the prompt holds
-all needed messages for 72 of 100 questions, against 78 when everything is stored; with 4,000 tokens it is 86 against 88.
-Most of the loss is in questions about the exact words of an AI reply. [How it was measured](https://github.com/Deepanjal-s/threadrecall/blob/main/eval/README.md#what-to-store-a-third-of-the-text-359-questions-2026-12-24)
+**36% of the text**, and for 94 of 100 questions the answer is still in the memory. With `--tokens 1000` the prompt holds
+all needed messages for 72 of 100 questions, against 77 when everything is stored; with 4,000 tokens it is 86 against 88.
+The loss is in questions about the exact words of an AI reply. On all other questions both find the same number at 1,000 tokens. [How it was measured](https://github.com/Deepanjal-s/threadrecall/blob/main/eval/README.md#what-to-store-a-third-of-the-text-359-questions-2026-12-24)
 
 **The page.** [web/index.html](https://github.com/Deepanjal-s/threadrecall/blob/main/web/index.html) does the same in your browser, without installing anything. Download the file,
 open it and drop your export on it: it marks what is stored, shows the reason for every message, lets you change a
@@ -94,7 +94,7 @@ ONNX fetches the MiniLM export and tokenizer on first use. For local files, pass
 
 Each recall hit has a `message` and a final `score`. Use `exchanges()` to include reply partners or `context()` to render them as dated text. The default `NoopReranker` uses BM25 scores.
 
-With a logit-scoring reranker, `recall()`, `exchanges()`, and `context()` default to a six-point window below the best final score (logit plus any user prior). When there are matches, they keep at least the best exchange and at most `k` distinct exchanges (default 20 with a margin, matching the tested setup; 5 without one), including ties at the cutoff if space permits. Pass `max_tokens=1000` to take the best exchanges until the text of `context()` fills that space (about four letters per token, the first exchange is always returned). Pass `margin=4.0` to set a query-specific window in the active scorer's units, or set `Memory(..., default_margin=None)` for fixed-`k` selection. Keyword-only recall defaults to fixed-`k` selection.
+With a logit-scoring reranker, `recall()`, `exchanges()`, and `context()` default to a six-point window below the best final score (logit plus any user prior). When there are matches, they keep at least the best exchange and at most `k` distinct exchanges (default 20 with a margin, matching the tested setup; 5 without one), including ties at the cutoff if space permits. Pass `max_tokens=1000` to take the best exchanges until the text of `context()` fills that space (about four letters per token; the message that matches best is always there, cut if it is too long). Pass `margin=4.0` to set a query-specific window in the active scorer's units, or set `Memory(..., default_margin=None)` for fixed-`k` selection. Keyword-only recall defaults to fixed-`k` selection.
 
 On LongMemEval_s with one 4B reader (Qwen3-4B-Instruct-2507), the separate benchmark experiment's six-point window with a 20-hit cap reached **68.3% judged answer accuracy** versus **66.2%** for fixed top five. The paired result against top five was inconclusive (35 wins, 25 losses, p=0.25). Against full 8k context, it had 61 wins and 31 losses (p=0.002). [Benchmark adaptive cut](https://github.com/Deepanjal-s/memory-recall-bench/blob/92f110b/results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu)
 

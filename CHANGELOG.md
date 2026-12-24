@@ -11,8 +11,9 @@
 
 ## 0.1.0
 
-- Published on PyPI as `threadrecall-memory`, because the name `threadrecall`
-  is too close to an existing package. The command and import name stay `threadrecall`.
+- The package is called `threadrecall-memory`, because the name `threadrecall`
+  is too close to an existing package on PyPI. It is not uploaded there yet. The
+  command and import name stay `threadrecall`.
 - ISO 8601 timestamps are read the same way on Python 3.10 and later versions.
 - SQLite-backed chat memory with a Python API and CLI for storing, recalling,
   and deleting messages. Existing leanmem databases can still be opened.

@@ -16,14 +16,17 @@ def contexts(question, arms):
     decisions = sift(sessions)
     for arm, lines in arms.items():
         blocks, last = [], None
-        for session, turn, base, letters in lines:
+        for session, turn, base, *cut in lines:
             role, text = sessions[session][turn]
             if base == "kept":
                 text = decisions[session][turn].kept
             if session != last:
                 blocks.append([f"### Session Date: {question['haystack_dates'][session]}"])
                 last = session
-            blocks[-1].append(f"{role}: {text if letters is None else text[:letters] + '…'}")
+            if cut:
+                letters, mark = cut
+                text = text[:letters] + mark
+            blocks[-1].append(f"{role}: {text}")
         text = "\n\n".join("\n".join(block) for block in blocks)
         # Arms with the same text share one answer.
         yield {"qid": question["question_id"], "arm": arm, "ids": [sha1(text.encode()).hexdigest()[:16]], "text": text}
