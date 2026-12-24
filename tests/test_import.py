@@ -89,13 +89,25 @@ def test_an_older_database_can_import(tmp_path, export):
         assert "badminton" in memory.context("badminton") and "Kochi" in memory.context("Kochi")
 
 
+def test_max_tokens_fills_the_space_with_the_best_exchanges():
+    with closing(Memory()) as memory:
+        for number in range(12):
+            memory.remember(f"s{number}", "user", f"My tea {'tea ' * (number % 3)}number {number} is green.")
+        size = lambda tokens: sum(-(-len(message.content) // 4) for exchange in memory.exchanges("tea", max_tokens=tokens) for message in exchange)
+        assert len(memory.exchanges("tea")) == 5
+        assert len(memory.exchanges("tea", max_tokens=10_000)) == 12
+        assert 40 < size(60) <= 60
+        assert len(memory.exchanges("tea", max_tokens=1)) == 1
+        assert len(memory.exchanges("tea", k=2, max_tokens=10_000)) == 2
+
+
 def test_cli_import(tmp_path, export, capsys):
     base = ["--db", str(tmp_path / "chat.sqlite3")]
     assert cli.main([*base, "import", str(export(chatgpt("Coast trip", TURNS)))]) == 0
     output = capsys.readouterr().out
     assert "1 chats with 6 messages, 1 of the chats are new or changed." in output
     assert "2 messages in full, 1 shortened, 3 skipped." in output
-    assert cli.main([*base, "recall", "train"]) == 0
+    assert cli.main([*base, "recall", "train", "--tokens", "500"]) == 0
     assert "14 March" in capsys.readouterr().out
 
 

@@ -42,6 +42,10 @@ class ImportResult:
     stored_letters: int
 
 
+def _tokens(text: str) -> int:
+    return -(-len(text) // 4)
+
+
 def _validate_margin(margin: float | None) -> None:
     if margin is not None and (not math.isfinite(margin) or margin < 0):
         raise ValueError("margin must be finite and >= 0")
@@ -165,17 +169,19 @@ class Memory:
 
     def _select(
         self, query: str, k: int | None, candidates: int, user_boost: float, margin: float | None,
+        max_tokens: int | None,
     ) -> list[tuple[Hit, tuple[Message, ...]]]:
         _validate_margin(margin)
         margin = self.default_margin if margin is None else margin
         if k is None:  # the score cut was measured with a 20-hit cap; a fixed cut with 5
-            k = 20 if margin is not None else 5
+            k = 20 if margin is not None else 5 if max_tokens is None else candidates
         if k <= 0 or candidates <= 0 or (self.embedder is None and not tokenize(query)):
             return []
         with self._recall_lock:
             hits = self._rank(query, candidates, user_boost)
             selected = []
             covered = set()
+            used = 0
             for hit in hits:
                 if selected and margin is not None and hit.score < hits[0].score - margin:
                     break
@@ -188,6 +194,10 @@ class Memory:
                     partner = self._by_turn.get((message.session_id, message.turn_index + offset))
                     if partner is not None and partner.role == role:
                         exchange = (message, partner)
+                if max_tokens is not None:
+                    used += sum(_tokens(turn.content) for turn in exchange if turn.id not in covered)
+                    if used > max_tokens and selected:
+                        break
                 selected.append((hit, exchange))
                 covered.update(turn.id for turn in exchange)
                 if len(selected) == k:
@@ -196,23 +206,27 @@ class Memory:
 
     def recall(
         self, query: str, k: int | None = None, candidates: int = 30, user_boost: float = 3.0,
-        margin: float | None = None,
+        margin: float | None = None, max_tokens: int | None = None,
     ) -> list[Hit]:
-        """Return up to k ranked hits, one per exchange."""
-        return [hit for hit, _ in self._select(query, k, candidates, user_boost, margin)]
+        """Return up to k ranked hits, one per exchange.
+
+        With max_tokens, take the best exchanges until they fill that space (about four letters per token). The
+        first one is always returned.
+        """
+        return [hit for hit, _ in self._select(query, k, candidates, user_boost, margin, max_tokens)]
 
     def exchanges(
         self, query: str, k: int | None = None, candidates: int = 30, user_boost: float = 3.0,
-        margin: float | None = None,
+        margin: float | None = None, max_tokens: int | None = None,
     ) -> list[tuple[Message, ...]]:
         """Return each ranked hit first, followed by its partner when present."""
-        return [exchange for _, exchange in self._select(query, k, candidates, user_boost, margin)]
+        return [exchange for _, exchange in self._select(query, k, candidates, user_boost, margin, max_tokens)]
 
     def context(
         self, query: str, k: int | None = None, candidates: int = 30, user_boost: float = 3.0,
-        margin: float | None = None,
+        margin: float | None = None, max_tokens: int | None = None,
     ) -> str:
-        exchanges = self.exchanges(query, k, candidates, user_boost, margin)
+        exchanges = self.exchanges(query, k, candidates, user_boost, margin, max_tokens)
         messages = sorted((message for exchange in exchanges for message in exchange),
                           key=lambda message: (message.created_at, message.id))
         return "\n".join(

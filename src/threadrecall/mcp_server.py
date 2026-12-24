@@ -20,11 +20,15 @@ def create_server(path: str | Path, reranker: Reranker | None = None):
         return memory.remember(session_id, role, content, created_at)
 
     @server.tool()
-    def recall(query: str, k: int | None = None, margin: float | None = None) -> str:
-        """Retrieve dated conversation excerpts using an optional score margin."""
+    def recall(
+        query: str, k: int | None = None, margin: float | None = None, max_tokens: int | None = None,
+    ) -> str:
+        """Retrieve dated conversation excerpts, optionally within a score margin or a number of tokens."""
         if k is not None and k < 1:
             raise ValueError("k must be >= 1")
-        return memory.context(query, k=k, margin=margin)
+        if max_tokens is not None and max_tokens < 1:
+            raise ValueError("max_tokens must be >= 1")
+        return memory.context(query, k=k, margin=margin, max_tokens=max_tokens)
 
     @server.tool()
     def forget(message_id: int) -> bool:
