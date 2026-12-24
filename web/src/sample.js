@@ -79,5 +79,5 @@ const SAMPLE = [
 "Here are two versions:\n\n1. Built the backend of a live bus tracker (MQTT, PostgreSQL) in a team of four, second place at a 24-hour hackathon\n2. Cut the battery use of a live tracking app from 14% to 5% per hour by sending positions in groups\n\nThe second one is stronger, because it shows a problem, a change and a number. If you have room, use both.",
 "I'll take the second one.", "Good choice. Be ready to explain how you measured the 14% and the 5%."]],
 ].map(([day, title, texts], n) => ({ id: 'sample-' + n, title, at: day + 'T09:00:00.000Z', messages: texts.map((text, i) => ({ role: i % 2 ? 'assistant' : 'user', text, at: day + 'T09:0' + i + ':00.000Z' })) }));
-const SAMPLE_QUESTIONS = ['What did we choose for the search at work?', 'When is the hackathon?', 'What did you suggest for Shimla?', 'What did I buy for Meera?', 'How far can I run?'];
+const SAMPLE_QUESTIONS = ['Who is my manager?', 'When is our hackathon in Shimla?', 'What did you suggest for Shimla?', 'What did I buy for Meera?', 'What is my running goal?'];
 if (typeof module !== 'undefined') module.exports = { SAMPLE, SAMPLE_QUESTIONS };
