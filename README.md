@@ -85,7 +85,7 @@ ONNX fetches the MiniLM export and tokenizer on first use. For local files, pass
 
 Each recall hit has a `message` and a final `score`. Use `exchanges()` to include reply partners or `context()` to render them as dated text. The default `NoopReranker` uses BM25 scores.
 
-With a logit-scoring reranker, `recall()`, `exchanges()`, and `context()` default to a six-point window below the best final score (logit plus any user prior). When there are matches, they keep at least the best exchange and at most `k` distinct exchanges (default 20 with a margin, matching the tested setup; 5 without one), including ties at the cutoff if space permits. Pass `max_tokens=1000` to take the best exchanges until that space is full (about four letters per token, the first exchange is always returned). Pass `margin=4.0` to set a query-specific window in the active scorer's units, or set `Memory(..., default_margin=None)` for fixed-`k` selection. Keyword-only recall defaults to fixed-`k` selection.
+With a logit-scoring reranker, `recall()`, `exchanges()`, and `context()` default to a six-point window below the best final score (logit plus any user prior). When there are matches, they keep at least the best exchange and at most `k` distinct exchanges (default 20 with a margin, matching the tested setup; 5 without one), including ties at the cutoff if space permits. Pass `max_tokens=1000` to take the best exchanges until the text of `context()` fills that space (about four letters per token, the first exchange is always returned). Pass `margin=4.0` to set a query-specific window in the active scorer's units, or set `Memory(..., default_margin=None)` for fixed-`k` selection. Keyword-only recall defaults to fixed-`k` selection.
 
 On LongMemEval_s with one 4B reader (Qwen3-4B-Instruct-2507), the separate benchmark experiment's six-point window with a 20-hit cap reached **68.3% judged answer accuracy** versus **66.2%** for fixed top five. The paired result against top five was inconclusive (35 wins, 25 losses, p=0.25). Against full 8k context, it had 61 wins and 31 losses (p=0.002). [Benchmark adaptive cut](https://github.com/Deepanjal-s/memory-recall-bench/blob/92f110b/results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu)
 
@@ -93,7 +93,7 @@ On LongMemEval_s with one 4B reader (Qwen3-4B-Instruct-2507), the separate bench
 threadrecall --db chat.sqlite3 --rerank recall "What is my dog's name?" -k 20 --margin 6
 ```
 
-Dates and timestamps use ISO 8601. Threadrecall treats naive timestamps and date-only values as UTC and converts offset-aware timestamps to UTC. Each context line includes its message's UTC date and session ID. Reply pairing follows insertion order within a session. Deleting a message leaves a gap. When upgrading an older database, a missing message ID may conservatively leave a gap in multiple sessions.
+Dates and timestamps use ISO 8601. Threadrecall treats naive timestamps and date-only values as UTC and converts offset-aware timestamps to UTC. In the text of `context()`, every message starts with its UTC date and session ID, and its further lines are indented. Reply pairing follows insertion order within a session. Deleting a message leaves a gap. When upgrading an older database, a missing message ID may conservatively leave a gap in multiple sessions.
 
 ## Dense candidate retrieval (optional)
 

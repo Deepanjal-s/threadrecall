@@ -23,7 +23,11 @@ def create_server(path: str | Path, reranker: Reranker | None = None):
     def recall(
         query: str, k: int | None = None, margin: float | None = None, max_tokens: int | None = None,
     ) -> str:
-        """Retrieve dated conversation excerpts, optionally within a score margin or a number of tokens."""
+        """Search the person's earlier chats and return dated excerpts.
+
+        Use it when a question refers to something from before, or to the person's own plans, facts or preferences.
+        max_tokens limits the size of the answer, for example 1000.
+        """
         if k is not None and k < 1:
             raise ValueError("k must be >= 1")
         if max_tokens is not None and max_tokens < 1:

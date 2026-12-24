@@ -106,7 +106,7 @@ def test_max_tokens_fills_the_space_with_the_best_exchanges():
     with closing(Memory()) as memory:
         for number in range(12):
             memory.remember(f"s{number}", "user", f"My tea {'tea ' * (number % 3)}number {number} is green.")
-        size = lambda tokens: sum(-(-len(message.content) // 4) for exchange in memory.exchanges("tea", max_tokens=tokens) for message in exchange)
+        size = lambda tokens: len(memory.context("tea", max_tokens=tokens)) / 4
         assert len(memory.exchanges("tea")) == 5
         assert len(memory.exchanges("tea", max_tokens=10_000)) == 12
         assert 40 < size(60) <= 60

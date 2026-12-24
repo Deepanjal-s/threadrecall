@@ -42,8 +42,14 @@ class ImportResult:
     stored_letters: int
 
 
-def _tokens(text: str) -> int:
-    return -(-len(text) // 4)
+def _render(message: Message) -> str:
+    """Only the first line starts at the edge, so no text inside a message can pass for another message."""
+    text = "\n  ".join(message.content.splitlines())
+    return f"[{message.created_at[:10]} | {message.session_id}] {message.role}: {text}"
+
+
+def _tokens(message: Message) -> int:
+    return -(-(len(_render(message)) + 1) // 4)
 
 
 def _validate_margin(margin: float | None) -> None:
@@ -198,7 +204,7 @@ class Memory:
                     if partner is not None and partner.role == role:
                         exchange = (message, partner)
                 if max_tokens is not None:
-                    used += sum(_tokens(turn.content) for turn in exchange if turn.id not in covered)
+                    used += sum(_tokens(turn) for turn in exchange if turn.id not in covered)
                     if used > max_tokens and selected:
                         break
                 selected.append((hit, exchange))
@@ -213,8 +219,8 @@ class Memory:
     ) -> list[Hit]:
         """Return up to k ranked hits, one per exchange.
 
-        With max_tokens, take the best exchanges until they fill that space (about four letters per token). The
-        first one is always returned.
+        With max_tokens, take the best exchanges until their text in context() fills that space (about four letters
+        per token). The first one is always returned.
         """
         return [hit for hit, _ in self._select(query, k, candidates, user_boost, margin, max_tokens)]
 
@@ -232,8 +238,4 @@ class Memory:
         exchanges = self.exchanges(query, k, candidates, user_boost, margin, max_tokens)
         messages = sorted((message for exchange in exchanges for message in exchange),
                           key=lambda message: (message.created_at, message.id))
-        return "\n".join(
-            f"[{message.created_at[:10]} | {message.session_id}] {message.role}: {line}"
-            for message in messages
-            for line in message.content.splitlines() or [""]
-        )
+        return "\n".join(map(_render, messages))
