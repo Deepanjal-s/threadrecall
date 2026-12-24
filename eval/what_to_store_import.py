@@ -46,7 +46,7 @@ def measure(task):
         for turn in turns:
             if turn.get("has_answer"):
                 groups.setdefault(session, []).append((f"chat{number}", turn["role"], clean("", turn["content"]).strip()))
-    reranker, row = make_reranker("auto") if rerank else None, {"id": question["question_id"]}
+    reranker, row = make_reranker("auto") if rerank else None, {"id": question["question_id"], "kind": question["question_type"]}
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder, "conversations.json")
         path.write_text(json.dumps(chats), encoding="utf-8")
@@ -99,6 +99,10 @@ def main():
         better, worse = (sum(a["all"] > b["all"] for a, b in zip(*pair)) for pair in ((rule, every), (every, rule)))
         print(f"{size:>12} | {sum(r['all'] for r in every) / len(rows):>15.1%} {sum(r['tokens'] for r in every) / len(rows):>7.0f} | "
               f"{sum(r['all'] for r in rule) / len(rows):>11.1%} {sum(r['tokens'] for r in rule) / len(rows):>7.0f} | {better} / {worse}")
+    ai = [row for row in rows if row["kind"] == "single-session-assistant"]
+    for name, part in (("about the words of the AI", ai), ("all others", [row for row in rows if row not in ai])):
+        every, rule = (sum(row[mode]["1000 tokens"]["all"] for row in part) for mode in ("everything", "rule"))
+        print(f"1000 tokens, {len(part)} questions {name}: all text {every}, rule {rule}")
     print(f"stored: {sum(r['rule']['stored'] for r in rows) / sum(r['rule']['letters'] for r in rows):.1%} of the text")
 
 

@@ -46,11 +46,15 @@ the memory needs:
 | Small talk, or a message you sent twice in the same chat | nothing |
 
 Import a newer export whenever you like: only the chats that changed are read again, and messages you added yourself stay.
-`--everything` stores all text. In Python the same is `Memory(...).import_chats("chatgpt-export.zip")`.
+`--everything` stores all text. `--tokens` fills the given space with the best match first, then your own messages, then
+the replies, because your messages are short and hold most of the facts. In Python the same is `Memory(...).import_chats("chatgpt-export.zip")`.
 
-**What it costs and what it brings.** @@NUMBERS@@
+**What it costs and what it brings.** On 359 questions of LongMemEval that were not used to choose the settings, the import stores
+**35% of the text**, and for 94 of 100 questions the answer is still in the memory. With `--tokens 1000` the prompt holds
+all needed messages for 72 of 100 questions, against 78 when everything is stored; with 4,000 tokens it is 86 against 88.
+Most of the loss is in questions about the exact words of an AI reply. [How it was measured](https://github.com/Deepanjal-s/threadrecall/blob/main/eval/README.md#what-to-store-a-third-of-the-text-359-questions-2026-12-24)
 
-**The page.** [web/index.html](web/index.html) does the same in your browser, without installing anything. Download the file,
+**The page.** [web/index.html](https://github.com/Deepanjal-s/threadrecall/blob/main/web/index.html) does the same in your browser, without installing anything. Download the file,
 open it and drop your export on it: it marks what is stored, shows the reason for every message, lets you change a
 decision, and turns a question into a short prompt for any AI. Your chats stay on your computer.
 
@@ -167,7 +171,7 @@ finally:
 ## Honest limits
 
 - The reported accuracy comparison used one 4B reader, Qwen3-4B-Instruct-2507, on LongMemEval. The same model judged answers. The result comes from the benchmark experiment.
-- The storing rule of the import loses the answer to about 6 of 100 questions, mostly questions about the exact words of an AI reply. Use `--everything` if you need those.
+- The storing rule of the import loses the answer to about 6 of 100 questions, mostly questions about the exact words of an AI reply. Use `--everything` if you need those. It was measured on one dataset, whose questions are mostly about things the person said.
 - A keyword first pass can miss paraphrases, and a five-exchange cap can omit evidence for questions spanning multiple sessions.
 - The core caches its in-process BM25 index and rebuilds it after the database changes. `max_tokens` is an estimate, so applications with hard token ceilings should count with their own tokenizer.
 
