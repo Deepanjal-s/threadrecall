@@ -1,4 +1,4 @@
-"""Score the downloaded output of the notebooks: python eval/answers/score.py FOLDER [FOLDER ...] [--write results.json]"""
+"""Score the downloaded output of the notebooks: python eval/answers/score.py FOLDER [FOLDER ...] [--write results.json] [--contexts FILE]"""
 import argparse
 import json
 import random
@@ -44,12 +44,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, nargs="+")
     parser.add_argument("--write", type=Path)
+    parser.add_argument("--contexts", type=Path, help="the prompts to score, if some were answered in an earlier run")
     args = parser.parse_args()
     read = lambda path: [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     answers = {(row["qid"], row["ids"][0]): row for folder in args.folder
                for path in sorted(folder.glob("answers_[0-9].jsonl")) for row in read(path)}
     correct, tokens = defaultdict(dict), defaultdict(list)
-    for row in (row for folder in args.folder for row in read(folder / "contexts.jsonl")):
+    for row in (row for path in ([args.contexts] if args.contexts else [folder / "contexts.jsonl" for folder in args.folder]) for row in read(path)):
         answer = answers[row["qid"], row["ids"][0]]
         if answer["answer"] == "[OOM]":
             raise SystemExit(f"{row['qid']} {row['arm']}: the reader ran out of memory")
