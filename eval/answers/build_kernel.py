@@ -1,6 +1,6 @@
 """Build the private Kaggle notebook that answers the 359 test questions from every arm of spec.json.
 
-    python eval/answers/build_kernel.py spec.json LAB/kaggle/answer-accuracy/build_kernel.py OUTPUT_FOLDER KAGGLE_USER [--pilot] [--part 1/2]
+    python eval/answers/build_kernel.py spec.json LAB/kaggle/answer-accuracy/build_kernel.py OUTPUT_FOLDER KAGGLE_USER [--pilot] [--part 1/2] [--name NAME]
 
 Reader, judge and their prompts are taken unchanged from the earlier experiment, so the numbers can be compared.
 """
@@ -27,6 +27,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("user")
     parser.add_argument("--pilot", action="store_true", help="only 8 questions, to see that everything runs")
+    parser.add_argument("--name", default="lme-what-to-store")
     parser.add_argument("--part", help="for example 1/2: one of two notebooks that can run at the same time")
     args = parser.parse_args()
     spec = json.loads(args.spec.read_text())
@@ -50,7 +51,7 @@ def main():
     files = {"spec.json": json.dumps(spec, separators=(",", ":")), "worker.py": worker.strip() + "\n",
              "texts.py": (HERE / "texts.py").read_text(encoding="utf-8"),
              "sift.py": (HERE.parents[1] / "src/threadrecall/sift.py").read_text(encoding="utf-8")}
-    name = "lme-what-to-store" + ("-pilot" if args.pilot else "") + (f"-part{part}" if args.part else "")
+    name = args.name + ("-pilot" if args.pilot else "") + (f"-part{part}" if args.part else "")
     notebook = {"nbformat": 4, "nbformat_minor": 5, "metadata": {
         "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}, "language_info": {"name": "python"}}, "cells": [
         cell("markdown", "# What to store: answers from a short memory (LongMemEval_s)"),

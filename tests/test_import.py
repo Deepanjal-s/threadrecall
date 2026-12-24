@@ -193,6 +193,8 @@ def test_max_tokens_always_gives_the_best_message():
         memory.remember("Bread", "user", "How long?")
         memory.remember("Bread", "assistant", "Sourdough bread rests for nine hours. " + "Then fold it again. " * 60)
         assert "Sourdough bread rests" in memory.context("sourdough bread rests", max_tokens=500)
+        (exchange,) = memory.exchanges("sourdough bread rests", max_tokens=300)
+        assert sum(len(message.content) for message in exchange if message.role == "assistant") / 4 <= 150
 
 
 def test_cli_import(tmp_path, export, capsys):

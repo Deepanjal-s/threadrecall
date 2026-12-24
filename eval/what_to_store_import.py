@@ -3,6 +3,8 @@
     python eval/what_to_store_import.py longmemeval_s_cleaned.json          the 359 test questions, keyword search only
     python eval/what_to_store_import.py longmemeval_s_cleaned.json --rerank with the MiniLM re-ranker
 
+Every worker needs about 1.5 GB of memory for the data (--workers, default 2).
+
 An answer counts as found if the needed message is in the recalled exchanges and, where it was shortened, at least 80%
 of the words of the known answer that were in it are still there.
 """
@@ -70,8 +72,11 @@ def measure(task):
 
 
 def _begins(full, kept):
+    """A cut line ends with a mark, and a short answer stands behind the question in brackets."""
+    if kept.startswith("(") and kept.endswith(f"?) {full}"):
+        return True
     position = 0
-    for line in kept.split("\n"):
+    for line in (line.removesuffix("…") for line in kept.split("\n")):
         position = full.find(line, position)
         if position < 0:
             return False
@@ -83,7 +88,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("data")
     parser.add_argument("--rerank", action="store_true")
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
     practice = set(json.loads(Path(__file__).with_name("what_to_store_practice.json").read_text()))
     questions = [

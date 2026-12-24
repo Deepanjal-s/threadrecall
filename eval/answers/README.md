@@ -34,6 +34,11 @@ An earlier version of this plan compared the rule with "all text, stop at the fi
 unfair, because one long reply then ends the prompt. It was replaced before the full run. A trial with 8 of the 359
 questions had run with the earlier arms to see that the notebook works.
 
+A second change came while the first notebooks were running and before any of their answers were read: a review found
+that the storing rule lost some facts, so the rule was simplified (all that the person writes is stored, see
+[eval/README.md](../README.md)). Every prompt that this changed was answered again. The table shows the final rule. Arms,
+predictions and tests stayed the same.
+
 Known limits: one small reader that also acts as judge, one dataset, and mostly questions about what the person said.
 
 ## Run it

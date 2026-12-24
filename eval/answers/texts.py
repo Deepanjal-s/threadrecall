@@ -23,7 +23,7 @@ def contexts(question, arms):
             if session != last:
                 blocks.append([f"### Session Date: {question['haystack_dates'][session]}"])
                 last = session
-            blocks[-1].append(f"{role}: {text[:letters]}")
+            blocks[-1].append(f"{role}: {text if letters is None else text[:letters] + '…'}")
         text = "\n\n".join("\n".join(block) for block in blocks)
         # Arms with the same text share one answer.
         yield {"qid": question["question_id"], "arm": arm, "ids": [sha1(text.encode()).hexdigest()[:16]], "text": text}

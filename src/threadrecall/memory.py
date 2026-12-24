@@ -63,25 +63,29 @@ def _fill(
 
     The user's messages are short and hold most of the facts. One long reply would push many of them out, so the
     reply of the best exchange goes first only if it needs at most a third of the space. The message that matches
-    best is always there, cut if it must be.
+    best is always there. If it is a long reply, it gets at most half of the space.
     """
     if not ranked:
         return []
+    top = ranked[0][0].message
     messages = [message for _, exchange in ranked for message in exchange]
-    best = [message for message in ranked[0][1] if replies_first or message.role == "user"
-            or _tokens(message) <= max_tokens / 3] or [ranked[0][0].message]
+    best = [message for message in ranked[0][1] if replies_first or message is top or message.role == "user"
+            or _tokens(message) <= max_tokens / 3]
     first = best + ([message for _, exchange in ranked[1:3] for message in exchange if message.role != "user"]
                     if replies_first else [])
     chosen: dict[int, Message] = {}
     left = max_tokens
     for message in [*first, *sorted(messages, key=lambda message: message.role != "user")]:
-        if message.id not in chosen and _tokens(message) > left and message in best and left >= _LEAST_TOKENS:
-            message = _cut(message, left)
-        if message.id not in chosen and _tokens(message) <= left:
+        if message.id in chosen:
+            continue
+        room = left if replies_first or message.role == "user" or message is not top else min(left, max_tokens // 2)
+        if message in best and _tokens(message) > room >= _LEAST_TOKENS:
+            message = _cut(message, room)
+        if _tokens(message) <= left:
             chosen[message.id] = message
             left -= _tokens(message)
     if not chosen:
-        return [(ranked[0][0], (_cut(ranked[0][0].message, _LEAST_TOKENS),))]
+        return [(ranked[0][0], (_cut(top, _LEAST_TOKENS),))]
     filled = [(hit, tuple(chosen[message.id] for message in exchange if message.id in chosen)) for hit, exchange in ranked]
     return [(hit, exchange) for hit, exchange in filled if exchange]
 
