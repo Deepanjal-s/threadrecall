@@ -23,6 +23,7 @@ STOP = frozenset(
     "does did have has had what which who when where how why can could would will about there their they we our he she his "
     "her not no so if any some".split())
 SIZES = (5, 10, 20, 40)
+TOKENS = (500, 1000, 2000, 4000)
 
 
 def still(full, kept, answer):
@@ -54,8 +55,11 @@ def measure(task):
                 done = memory.import_chats(path, everything=mode == "everything")
                 out = row[mode] = {"stored": done.stored_letters, "letters": done.letters}
                 exchanges = memory.exchanges(question["question"], k=max(SIZES), candidates=100 if not rerank else 30)
-                for size in SIZES:
-                    found = [message for exchange in exchanges[:size] for message in exchange]
+                found_by = {f"{size} exchanges": exchanges[:size] for size in SIZES}
+                for tokens in TOKENS:
+                    found_by[f"{tokens} tokens"] = memory.exchanges(question["question"], max_tokens=tokens)
+                for size, chosen in found_by.items():
+                    found = [message for exchange in chosen for message in exchange]
                     # A shortened message starts like the full one, apart from list marks, so compare by session and role.
                     good = [any(
                         message.session_id == chat and message.role == role
@@ -89,11 +93,11 @@ def main():
     with ProcessPoolExecutor(args.workers) as pool:
         rows = list(pool.map(measure, ((question, args.rerank) for question in questions), chunksize=4))
     print(f"{len(rows)} questions, {'re-ranker' if args.rerank else 'keyword search only'}")
-    print(f"{'exchanges':>9} | {'all text: found':>15} {'tokens':>7} | {'rule: found':>11} {'tokens':>7} | rule better / worse")
-    for size in SIZES:
+    print(f"{'space':>12} | {'all text: found':>15} {'tokens':>7} | {'rule: found':>11} {'tokens':>7} | rule better / worse")
+    for size in [f"{size} exchanges" for size in SIZES] + [f"{tokens} tokens" for tokens in TOKENS]:
         every, rule = ([row[mode][size] for row in rows] for mode in ("everything", "rule"))
         better, worse = (sum(a["all"] > b["all"] for a, b in zip(*pair)) for pair in ((rule, every), (every, rule)))
-        print(f"{size:>9} | {sum(r['all'] for r in every) / len(rows):>15.1%} {sum(r['tokens'] for r in every) / len(rows):>7.0f} | "
+        print(f"{size:>12} | {sum(r['all'] for r in every) / len(rows):>15.1%} {sum(r['tokens'] for r in every) / len(rows):>7.0f} | "
               f"{sum(r['all'] for r in rule) / len(rows):>11.1%} {sum(r['tokens'] for r in rule) / len(rows):>7.0f} | {better} / {worse}")
     print(f"stored: {sum(r['rule']['stored'] for r in rows) / sum(r['rule']['letters'] for r in rows):.1%} of the text")
 

@@ -28,6 +28,32 @@ The comparison with filling the context budget comes from a separate benchmark, 
 
 This result does not carry over to every dataset. In a preregistered replication on LoCoMo (1,527 questions, same reader), filling the budget scored **64.4%**, against **60.2%** for the six-point window and **57.6%** for the top five. Shortening the LongMemEval histories from about 122k to 10k tokens also reduced the six-point window's lead from 6.3 to 1.3 points. Measure answer accuracy on your own conversations before choosing a cap.
 
+## Import your ChatGPT or Claude chats
+
+```sh
+threadrecall --db chat.sqlite3 import chatgpt-export.zip
+threadrecall --db chat.sqlite3 recall "Which train did I book?" --tokens 1000
+```
+
+A chat history is mostly long replies, and most of that text never helps again. The import decides for every message what
+the memory needs:
+
+| Message | What is stored |
+| --- | --- |
+| You say something about yourself, your plans or your work | all of it, up to 400 words |
+| You ask a general question | the first 25 words |
+| The AI replies | an outline: the first sentence and the start of every list item, without code, plus up to 25 rare words that only the search uses |
+| Small talk, or a message you sent twice in the same chat | nothing |
+
+Import a newer export whenever you like: only the chats that changed are read again, and messages you added yourself stay.
+`--everything` stores all text. In Python the same is `Memory(...).import_chats("chatgpt-export.zip")`.
+
+**What it costs and what it brings.** @@NUMBERS@@
+
+**The page.** [web/index.html](web/index.html) does the same in your browser, without installing anything. Download the file,
+open it and drop your export on it: it marks what is stored, shows the reason for every message, lets you change a
+decision, and turns a question into a short prompt for any AI. Your chats stay on your computer.
+
 ## Quickstart
 
 ```sh
@@ -59,7 +85,7 @@ ONNX fetches the MiniLM export and tokenizer on first use. For local files, pass
 
 Each recall hit has a `message` and a final `score`. Use `exchanges()` to include reply partners or `context()` to render them as dated text. The default `NoopReranker` uses BM25 scores.
 
-With a logit-scoring reranker, `recall()`, `exchanges()`, and `context()` default to a six-point window below the best final score (logit plus any user prior). When there are matches, they keep at least the best exchange and at most `k` distinct exchanges (default 20 with a margin, matching the tested setup; 5 without one), including ties at the cutoff if space permits. Pass `margin=4.0` to set a query-specific window in the active scorer's units, or set `Memory(..., default_margin=None)` for fixed-`k` selection. Keyword-only recall defaults to fixed-`k` selection.
+With a logit-scoring reranker, `recall()`, `exchanges()`, and `context()` default to a six-point window below the best final score (logit plus any user prior). When there are matches, they keep at least the best exchange and at most `k` distinct exchanges (default 20 with a margin, matching the tested setup; 5 without one), including ties at the cutoff if space permits. Pass `max_tokens=1000` to take the best exchanges until that space is full (about four letters per token, the first exchange is always returned). Pass `margin=4.0` to set a query-specific window in the active scorer's units, or set `Memory(..., default_margin=None)` for fixed-`k` selection. Keyword-only recall defaults to fixed-`k` selection.
 
 On LongMemEval_s with one 4B reader (Qwen3-4B-Instruct-2507), the separate benchmark experiment's six-point window with a 20-hit cap reached **68.3% judged answer accuracy** versus **66.2%** for fixed top five. The paired result against top five was inconclusive (35 wins, 25 losses, p=0.25). Against full 8k context, it had 61 wins and 31 losses (p=0.002). [Benchmark adaptive cut](https://github.com/Deepanjal-s/memory-recall-bench/blob/92f110b/results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu)
 
@@ -110,7 +136,7 @@ Install with `pip install "threadrecall-memory[mcp,rerank] @ git+https://github.
 }
 ```
 
-The server exposes `remember`, `recall`, and `forget` and keeps one shared memory instance for the server lifetime. Use `--db :memory:` for an ephemeral session. The `recall` tool accepts optional `k` and `margin` arguments. For a keyword-only server, install only the `mcp` extra and omit `--rerank` from the arguments.
+The server exposes `remember`, `recall`, and `forget` and keeps one shared memory instance for the server lifetime. Use `--db :memory:` for an ephemeral session. The `recall` tool accepts optional `k`, `margin` and `max_tokens` arguments. For a keyword-only server, install only the `mcp` extra and omit `--rerank` from the arguments.
 
 ## Migrating from leanmem
 
@@ -141,8 +167,9 @@ finally:
 ## Honest limits
 
 - The reported accuracy comparison used one 4B reader, Qwen3-4B-Instruct-2507, on LongMemEval. The same model judged answers. The result comes from the benchmark experiment.
+- The storing rule of the import loses the answer to about 6 of 100 questions, mostly questions about the exact words of an AI reply. Use `--everything` if you need those.
 - A keyword first pass can miss paraphrases, and a five-exchange cap can omit evidence for questions spanning multiple sessions.
-- The core caches its in-process BM25 index and rebuilds it after the database changes. Applications with hard token ceilings should apply their own token budget.
+- The core caches its in-process BM25 index and rebuilds it after the database changes. `max_tokens` is an estimate, so applications with hard token ceilings should count with their own tokenizer.
 
 
 ## Verified on a laptop (2026-11-29, checkout only)

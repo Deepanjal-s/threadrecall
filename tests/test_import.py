@@ -69,6 +69,19 @@ def test_import_again_replaces_only_what_changed(export):
         assert {message.id for message in stored if message.session_id == "Same"} == before
 
 
+def test_what_was_forgotten_does_not_come_back(export):
+    with closing(Memory()) as memory:
+        memory.import_chats(export(chatgpt("Trip", TURNS[:2])))
+        (train,) = [message for message in memory.store.export() if "14 March" in message.content]
+        assert memory.forget(train.id)
+        assert memory.import_chats(export(chatgpt("Trip", TURNS))).new_chats == 1
+        assert memory.import_chats(export(chatgpt("Trip", TURNS)), everything=True).new_chats == 1
+        contents = [message.content for message in memory.store.export()]
+        assert contents and not any("14 March" in content and content.startswith("My train") for content in contents)
+        assert memory.import_chats(export(chatgpt("Trip", TURNS), chatgpt("Other", TURNS[:1]))).new_chats == 2
+        assert sum(message.content.startswith("My train") for message in memory.store.export()) == 1
+
+
 def test_chats_with_the_same_title_stay_apart(export):
     first, second = chatgpt("New chat", [("user", "I like tea.")]), chatgpt("New chat", [("user", "I like coffee.")])
     second["conversation_id"] = "other"

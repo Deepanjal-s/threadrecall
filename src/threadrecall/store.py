@@ -89,7 +89,8 @@ class Store:
                 self._db.execute("""
                     CREATE TABLE IF NOT EXISTS imported_messages (
                         message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
-                        keywords TEXT NOT NULL
+                        keywords TEXT NOT NULL,
+                        digest BLOB NOT NULL
                     )
                 """)
                 self._db.execute("""
@@ -97,6 +98,13 @@ class Store:
                         source TEXT PRIMARY KEY,
                         session_id TEXT NOT NULL UNIQUE,
                         digest TEXT NOT NULL
+                    )
+                """)
+                self._db.execute("""
+                    CREATE TABLE IF NOT EXISTS forgotten_imports (
+                        session_id TEXT NOT NULL,
+                        digest BLOB NOT NULL,
+                        PRIMARY KEY (session_id, digest)
                     )
                 """)
                 columns = {row['name'] for row in self._db.execute('PRAGMA table_info(messages)')}
@@ -176,14 +184,15 @@ class Store:
             return ids
 
     def import_chat(
-        self, source: str, title: str, digest: str, turns: Iterable[tuple[str, str, str | None, str] | None],
+        self, source: str, title: str, digest: str, turns: Iterable[tuple[str, str, str | None, str, bytes] | None],
     ) -> bool:
         """Store an exported chat, or replace the version of an earlier export.
 
-        A turn is (role, content, created_at, keywords), or None for a skipped message, which leaves a gap.
-        Returns False if this version is stored already. Messages added by hand stay.
+        A turn is (role, content, created_at, keywords, digest of the original text), or None for a skipped message,
+        which leaves a gap. Returns False if this version is stored already. Messages added by hand stay, and
+        messages that were deleted do not come back.
         """
-        rows = [turn and (turn[0], turn[1], _timestamp(turn[2]), turn[3]) for turn in turns]
+        rows = [turn and (*turn[:2], _timestamp(turn[2]), *turn[3:]) for turn in turns]
         with self._lock:
             with self._db:
                 self._db.execute("BEGIN IMMEDIATE")
@@ -205,13 +214,15 @@ class Store:
                     """, (session_id,)).fetchone():
                         number += 1
                         session_id = f"{name} ({number})"
+                forgotten = {row["digest"] for row in self._db.execute(
+                    "SELECT digest FROM forgotten_imports WHERE session_id = ?", (session_id,))}
                 self._next_turn(session_id)  # never pair a message with one that was there before
                 for row in rows:
-                    if row is None:
+                    if row is None or row[4] in forgotten:
                         self._next_turn(session_id)
                         continue
                     message_id = self._insert(session_id, *row[:3])
-                    self._db.execute("INSERT INTO imported_messages VALUES (?, ?)", (message_id, row[3]))
+                    self._db.execute("INSERT INTO imported_messages VALUES (?, ?, ?)", (message_id, *row[3:]))
                 self._db.execute("INSERT OR REPLACE INTO imported_chats VALUES (?, ?, ?)", (source, session_id, digest))
             self._version += 1
             return True
@@ -219,6 +230,10 @@ class Store:
     def delete(self, message_id: int) -> bool:
         with self._lock:
             with self._db:
+                self._db.execute("""
+                    INSERT OR IGNORE INTO forgotten_imports
+                    SELECT session_id, digest FROM messages JOIN imported_messages ON message_id = id WHERE id = ?
+                """, (message_id,))
                 deleted = bool(self._db.execute("DELETE FROM messages WHERE id = ?", (message_id,)).rowcount)
             if deleted:
                 self._version += 1

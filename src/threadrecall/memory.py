@@ -74,7 +74,7 @@ class Memory:
         """Store the chats of a ChatGPT or Claude export: the ZIP file or the conversations.json inside it.
 
         What the person says is stored in full and long replies only as an outline, unless everything is true.
-        Import a newer export at any time. Chats that did not change are left alone.
+        Import a newer export at any time. Chats that did not change are left alone, and what was forgotten stays so.
         """
         chats = read_export(path)
         if everything:
@@ -95,7 +95,8 @@ class Memory:
                 # The title helps to find a question and its reply. It counts once for both.
                 answers = turn.role == "assistant" and number and rows[-1] and rows[-1][0] == "user"
                 keywords = [*decision.keywords, *(() if answers or not title else (title,))]
-                rows.append((turn.role, decision.kept, turn.created_at or chat.created_at, " ".join(keywords)))
+                original = hashlib.blake2b(f"{turn.role}:{turn.text}".encode("utf-8", "replace"), digest_size=16).digest()
+                rows.append((turn.role, decision.kept, turn.created_at or chat.created_at, " ".join(keywords), original))
             new += self.store.import_chat(chat.id, chat.title, digest.hexdigest(), rows)
         every = [decision.how for chat in decisions for decision in chat]
         return ImportResult(len(chats), new, len(every), every.count(SHORT), every.count(SKIP), letters, stored)
@@ -174,7 +175,9 @@ class Memory:
         _validate_margin(margin)
         margin = self.default_margin if margin is None else margin
         if k is None:  # the score cut was measured with a 20-hit cap; a fixed cut with 5
-            k = 20 if margin is not None else 5 if max_tokens is None else candidates
+            k = 20 if margin is not None else 5 if max_tokens is None else max(candidates, max_tokens)
+        if max_tokens is not None:  # enough short messages to fill the space
+            candidates = max(candidates, max_tokens // 50)
         if k <= 0 or candidates <= 0 or (self.embedder is None and not tokenize(query)):
             return []
         with self._recall_lock:
