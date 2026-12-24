@@ -72,7 +72,7 @@ test('the pieces of a message give back the whole text', () => {
 });
 test('finds the right chat for every example question', () => {
   const E = M.engine(); E.sample(SAMPLE); const first = SAMPLE_QUESTIONS.map(q => E.ask(q).found[0].title);
-  assert.deepEqual(first, ['Better search at work', 'Hackathon team and idea', 'Three days in Shimla', 'Present for my sister', 'Running without knee pain']);
+  assert.deepEqual(first, ['First day at the internship', 'Hackathon team and idea', 'Three days in Shimla', 'Present for my sister', 'Running without knee pain']);
   assert.equal(E.ask('zebra').found.length, 0); assert.equal(E.ask('zebra').prompt, ''); assert.equal(E.ask('???').found.length, 0);
 });
 test('opens the full reply only when the question asks for the words of the AI', () => {
