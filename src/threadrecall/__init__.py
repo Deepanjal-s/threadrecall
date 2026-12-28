@@ -1,10 +1,11 @@
 from .embed import Embedder, OnnxEmbedder
-from .memory import Hit, Memory
+from .exports import Chat, Turn, read_export
+from .memory import Hit, ImportResult, Memory
 from .rerank import CrossEncoderReranker, NoopReranker, Reranker
 from .store import Message, Store
 
 __all__ = [
-    "CrossEncoderReranker", "Embedder", "Hit", "Memory", "Message",
-    "NoopReranker", "OnnxEmbedder", "Reranker", "Store",
+    "Chat", "CrossEncoderReranker", "Embedder", "Hit", "ImportResult", "Memory", "Message",
+    "NoopReranker", "OnnxEmbedder", "Reranker", "Store", "Turn", "read_export",
 ]
 
