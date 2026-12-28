@@ -28,6 +28,9 @@ questions and checks its answers. The plan below was committed before the first 
 Without the export at hand (`memory`, compared after the fact) the rule is 5.3 points below `all` (17 better, 36 worse,
 p = 0.013). The gap is in the 37 questions about the AI's own words, 19 against 35. On the 322 others it is 204 against 207.
 
+The table was measured with an earlier version of the rule and of the way the prompt is filled: with the version of
+28 December 2026, 5 of the 359 prompts of `rule` with 1,000 tokens are different, and 82 of those of `all`.
+
 ## Plan (24 December 2026)
 
 Reader and judge are Qwen3-4B-Instruct-2507 with the prompts of the earlier runs, so the numbers can be compared with

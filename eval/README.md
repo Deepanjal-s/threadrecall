@@ -99,15 +99,17 @@ message was shortened, at least 80% of the words of the known answer that were i
 | What is stored, and how the prompt is filled | 500 tokens | 1,000 | 2,000 | 4,000 | About the AI's words, 1,000 |
 |---|---:|---:|---:|---:|---:|
 | everything; best entries with full replies | 26.7% | 44.8% | 63.0% | 74.7% | 34 of 37 |
-| everything; the person's messages first | 72.4% | 83.6% | 86.4% | 89.4% | 34 of 37 |
+| everything; the person's messages first | 66.0% | 78.8% | 86.4% | 89.4% | 34 of 37 |
 | the rule; the person's messages first, original replies from the export when asked for | 70.5% | 81.1% | 86.4% | 87.2% | 31 of 37 |
 | the rule alone; the person's messages first | 67.1% | 76.6% | 80.8% | 81.3% | 15 of 37 |
 | only the person's messages (12.6% of the text) | 66.6% | 71.9% | 74.9% | 75.8% | 3 of 37 |
 
 - The order in the prompt matters more than the amount that is stored. Long replies fill a small prompt, so the best match
   goes first, then what the person said, then the replies. This order was also chosen with the 120 questions.
-- Question by question at 1,000 tokens, the rule with the export at hand is better than everything stored on 7 questions
-  and worse on 16.
+- Question by question at 1,000 tokens, the rule with the export at hand is better than everything stored on 22 questions
+  and worse on 14. This lead comes from the prompt and not from the rule: since 28 December 2026 a long reply that matches
+  best gets up to half of the space, as in the import command. Before, everything stored found 72.4% with 500 tokens and
+  83.6% with 1,000, and the rule was better on 7 questions and worse on 16. The rows of the rule did not change.
 - Where the rule loses: questions about the exact words of the AI, if the original export is not at hand.
 - What the person wrote is an eighth of the text and holds most answers. In a prompt of 500 tokens it does as well as the
   whole rule. The outlines of the replies start to pay off from 1,000 tokens.
