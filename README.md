@@ -57,7 +57,9 @@ like this stays complete.
 **What it costs and what it brings.** On 359 questions of LongMemEval that were not used to choose the settings, the import stores
 **36% of the text**, and for 94 of 100 questions the answer is still in the memory. With `--tokens 1000` the prompt holds
 all needed messages for 72 of 100 questions, against 77 when everything is stored; with 4,000 tokens it is 86 against 88.
-The loss is in questions about the exact words of an AI reply. On all other questions both find the same number at 1,000 tokens. [How it was measured](https://github.com/Deepanjal-s/threadrecall/blob/main/eval/README.md#what-to-store-a-third-of-the-text-359-questions-2026-12-24)
+The loss is in questions about the exact words of an AI reply. On all other questions both find the same number at 1,000 tokens.
+With the search of the page, a small model (Qwen3 4B) then answered them with 1,000 tokens: 62 of 100 correct from the stored text alone, 67 if the original
+replies are at hand, 67 when everything is stored. [How it was measured](https://github.com/Deepanjal-s/threadrecall/blob/main/eval/README.md#what-to-store-a-third-of-the-text-359-questions-2026-12-24)
 
 **The page.** [web/index.html](https://github.com/Deepanjal-s/threadrecall/blob/main/web/index.html) does the same in your browser, without installing anything. Download the file,
 open it and drop your export on it: it marks what is stored, shows the reason for every message, lets you change a

@@ -3,6 +3,31 @@
 `eval/what_to_store.mjs` measures whether the needed messages are in the prompt. This test asks a model the same 359
 questions and checks its answers. The plan below was committed before the first run.
 
+## Result (28 December 2026)
+
+| Arm | Correct answers | Tokens for the chats | About the AI's words | All others |
+|---|---:|---:|---:|---:|
+| `usual`, 1,000 | 53.2% | 1,000 | 35 of 37 | 156 of 322 |
+| `mine`, 1,000 | 59.3% | 698 | 14 | 199 |
+| `all`, 1,000 | 67.4% | 939 | 35 | 207 |
+| `late`, 1,000 | 64.6% | 933 | | |
+| **`rule`, 1,000** | **66.6%** | 909 | 35 | 204 |
+| **`memory`, 1,000** | **62.1%** | 880 | 19 | 204 |
+| `usual_top5` | 64.1% | 2,646 | 36 | 194 |
+| `usual`, 4,000 | 63.5% | 3,471 | | |
+| `all`, 4,000 | 66.9% | 3,424 | 36 | 204 |
+| `rule`, 4,000 | 68.2% | 1,925 | 37 | 208 |
+| `memory`, 4,000 | 63.0% | 1,800 | 18 | 208 |
+
+1. **Shown:** with 1,000 tokens, `rule` is about as good as `all`: -0.8 points, 95% interval -4.2 to +2.8.
+2. **Shown:** with 1,000 tokens, `rule` is better than `usual`: +13.4 points (68 questions better, 20 worse, p < 0.001).
+   Most of this comes from the order in the prompt and not from storing less, because `all` gains as much.
+3. **As predicted:** `rule` is not clearly worse than `usual_top5`, which needs almost three times the space. It is 2.5
+   points better, but that is not significant (37 better, 28 worse, p = 0.32).
+
+Without the export at hand (`memory`, compared after the fact) the rule is 5.3 points below `all` (17 better, 36 worse,
+p = 0.013). The gap is in the 37 questions about the AI's own words, 19 against 35. On the 322 others it is 204 against 207.
+
 ## Plan (24 December 2026)
 
 Reader and judge are Qwen3-4B-Instruct-2507 with the prompts of the earlier runs, so the numbers can be compared with
@@ -48,5 +73,7 @@ node eval/answers/spec.mjs longmemeval_s_cleaned.json spec.json
 python eval/answers/build_kernel.py spec.json LAB/kaggle/answer-accuracy/build_kernel.py kernel KAGGLE_USER
 python eval/answers/score.py OUTPUT_FOLDER
 ```
+
+Results per question: [results.json](results.json).
 
 `build_kernel.py` takes the reader and the judge from the earlier experiment without changes.

@@ -130,16 +130,17 @@ At 1,000 tokens the 37 questions about the AI's words go from 29 to 12. The 322 
 
 ### Limits
 
-- This counts whether the needed messages are in the prompt, not whether a model then answers correctly. The test with a
-  model is described in [answers/README.md](answers/README.md).
+- This counts whether the needed messages are in the prompt, not whether a model then answers correctly. A test with a
+  model gives the same picture: with 1,000 tokens it answers 66.6% correctly, against 67.4% when everything is stored, and
+  62.1% if the original replies are not at hand. [Plan and result](answers/README.md)
 - One dataset. 90% of its questions are about what the person said or did, which favours storing the person's messages.
 - The rule was changed once after its first results on these 359 questions were known. A review had found that it lost
   facts, such as a plain "Yes" to a question of the AI, so it was made simpler and now keeps more. The numbers moved by
   less than one point.
-- A simpler cut is about as good here: the person's messages and the first 72 words of every reply need the same space and
-  find the answer about as often (independent check in
-  [memory-recall-bench](https://github.com/Deepanjal-s/memory-recall-bench)). The rare words behind an outline bring one
-  to three points.
+- A simpler cut is about as good with this order in the prompt: the person's messages and the first 75 words of every
+  reply need the same space and find the answer as often. With whole exchanges in the prompt, the outline is ahead at 500
+  and 4,000 tokens. ([Check in memory-recall-bench](https://github.com/Deepanjal-s/memory-recall-bench/blob/main/results/README.md#what-does-a-chat-memory-have-to-store-all-479-2026-12-24))
+  The rare words behind an outline bring one to three points.
 - LongMemEval has no chat titles. The page and the import use them in the search; that part is not measured.
 
 ```sh
