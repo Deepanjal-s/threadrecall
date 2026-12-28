@@ -1,15 +1,15 @@
 // Opens web/index.html in the installed Chrome and uses it like a person: node web/tests/page.mjs [folder for pictures]
 import { spawn } from 'node:child_process'; import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs'; import { createServer } from 'node:http'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { zip, chatgpt } from './make.mjs';
+import { zip, chatgpt, claude } from './make.mjs';
 const out = process.argv[2], part = process.argv[3] || 'all', tmp = mkdtempSync(join(tmpdir(), 'page-')), html = readFileSync(new URL('../index.html', import.meta.url));
 const server = createServer((q, r) => { if (q.url !== '/') { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': 'text/html' }); r.end(html); }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
 const url = `http://127.0.0.1:${server.address().port}/`, bin = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 const chrome = spawn(bin, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-extensions', '--disable-background-networking', '--user-data-dir=' + join(tmp, 'profile'), ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const ws = await new Promise((ok, no) => { let s = ''; chrome.stderr.on('data', d => { s += d; const m = s.match(/ws:\/\/\S+/); if (m) ok(m[0]); }); setTimeout(() => no(new Error('Chrome did not start')), 40000); });
 const nap = ms => new Promise(r => setTimeout(r, ms)); let tab; for (let i = 0; i < 50 && !tab; i++) { tab = (await (await fetch(`http://127.0.0.1:${new URL(ws).port}/json`)).json()).find(t => t.type === 'page'); await nap(50); }
-const sock = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => sock.onopen = r);
 let n = 0; const wait = new Map(), errors = [], asked = [];
-sock.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { wait.get(d.id)(d); wait.delete(d.id); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); else if (d.method === 'Network.requestWillBeSent') asked.push(d.params.request.url); };
+const heard = m => { const d = JSON.parse(m.data); if (d.id) { wait.get(d.id)(d); wait.delete(d.id); } else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); else if (d.method === 'Network.requestWillBeSent') asked.push(d.params.request.url); };
+const attach = async t => { const s = new WebSocket(t.webSocketDebuggerUrl); s.onmessage = heard; await new Promise(r => s.onopen = r); return s; }; let sock = await attach(tab); // everything below talks to this tab
 const cdp = (method, params = {}) => new Promise(r => { wait.set(++n, r); sock.send(JSON.stringify({ id: n, method, params })); });
 const js = async e => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.result.exceptionDetails) errors.push('in the test: ' + e.slice(0, 90) + ' ' + r.result.exceptionDetails.exception?.description); return r.result.result?.value; };
 const until = async (e, ms = 30000) => { for (const end = Date.now() + ms; Date.now() < end; await nap(60)) if (await js(e)) return true; errors.push('waited in vain for ' + e); return false; };
@@ -84,6 +84,19 @@ const parts = {
   /* What the engine reports about a file, and what the page says then */
   await before("window.Worker = class extends Worker { set onmessage(f) { super.onmessage = e => { if (e.data.ok?.sum) e.data.ok.news = window.news; f(e); }; } }", async () => { for (const [news, said] of [[[1, 1], 'Done: 1 new chat, 1 changed, 2 in all. The'], [[0, 0], 'Done: no new chats, 2 in all. The'], [[2, 0], 'Done: 2 new chats. The'], [null, 'Done. The']]) { await go(); await js(`window.news = ${news ? `{ added: ${news[0]}, changed: ${news[1]} }` : undefined}`); await give('export.zip', zip({ 'conversations.json': JSON.stringify(mine) })); ok('says what is new: ' + said.slice(0, -4), await until(`${T('say')}.startsWith('${said}')`, 5000), await js(T('say'))); } });
   await js("document.getElementById('delete').click(); document.getElementById('yes').click()"); await until(`${T('say')}.startsWith('Deleted')`); await file();
+ },
+ async tabs() {
+  const a = sock, b = await attach(await (await fetch(`http://127.0.0.1:${new URL(ws).port}/json/new?about:blank`, { method: 'PUT' })).json()), names = () => js("new Promise(ok => { const o = indexedDB.open('threadrecall', 1); o.onsuccess = () => { const r = o.result.transaction('kv').objectStore('kv').get('memory'); r.onsuccess = () => { o.result.close(); ok(r.result ? r.result.chats.map(c => c[1]).join() : ''); }; }; })");
+  const gpt = zip({ 'conversations.json': JSON.stringify([chatgpt('Train', [['user', 'My train to Kochi is on 14 March.'], ['assistant', LONG]], '2026-02-20')]) }), run = (name, day) => zip({ 'conversations.json': JSON.stringify([claude(name, [['human', 'I run 5 km.'], ['assistant', LONG]], day)]) });
+  sock = b; for (const m of ['Page', 'Runtime', 'Network', 'DOM']) await cdp(m + '.enable'); await go(); sock = a; await go();
+  await give('gpt.zip', gpt); await until(DONE); sock = b; await give('claude.zip', run('Run', '2026-03-01')); await until(DONE);
+  ok('two tabs: the chats of both files are saved', await names() === 'Train,Run' && (await js(T('sum'))).includes('2 chats'), await names());
+  sock = a; await decide('full'); await nap(500); ok('a decision in the first tab removes nothing', await names() === 'Train,Run', await names());
+  await go(); await ask('festival'); ok('and it is saved', (await js(T('hits'))).includes('Have a good time at the festival')); ok('after a reload both are there', (await js(T('sum'))).includes('2 chats'), await js(T('sum')));
+  await js("document.getElementById('delete').click(); document.getElementById('yes').click()"); await until(`${T('say')}.startsWith('Deleted')`); sock = b; await js("document.getElementById('c1').open = true"); await until("document.querySelector('#c1 [data-set=skip]')"); await js("document.querySelector('#c1 [data-set=skip]').click()"); await until("document.querySelector('#c1 .y').textContent.startsWith('You decided')"); await nap(500);
+  ok('a decision in the other tab does not bring deleted chats back', await names() === '', await names());
+  await go(); sock = a; await go(); await give('gpt.zip', gpt); sock = b; await give('claude.zip', run('Walk', '2026-04-01')); await until(DONE); sock = a; await until(DONE); ok('two files opened at the same moment are both saved', await names() === 'Train,Walk', await names());
+  b.close();
  },
  async old() {
   for (const [name, code] of [['throws', "window.Worker = class { constructor() { throw new Error('no'); } }"], ['fails later', "window.Worker = class { constructor() { setTimeout(() => this.onerror(new Event('error', { cancelable: true })), 30); } postMessage() {} }"]]) {

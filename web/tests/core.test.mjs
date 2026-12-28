@@ -106,6 +106,16 @@ test('a second export adds its chats, and an older one removes nothing', async (
   v = await F.open([file(JSON.stringify([long, two[0]]), 'c.json')]); assert.equal(v.full, true); assert.deepEqual(v.news, { added: 0, changed: 0 });
   F.sample(SAMPLE); assert.equal((await F.open([file(JSON.stringify(two), 'c.json')])).sum.chats, 2);
 });
+test('a second tab joins with what is saved now', async () => {
+  const f = c => [file(JSON.stringify([c]), 'c.json')], A = M.engine(), B = M.engine(), titles = r => r.chats.map(c => c[1]), run = claude('Run', [['human', 'I run 5 km.'], ['assistant', LONG]]);
+  A.sample(SAMPLE); B.sample(SAMPLE); assert.equal(A.save(), null); await A.open(f(two[1])); let saved = structuredClone(A.save());
+  const v = await B.open(f(run), saved); assert.deepEqual(v.news, { added: 1, changed: 0 }); saved = structuredClone(B.save()); assert.deepEqual(titles(saved), ['First', 'Run']);
+  A.set(0, 0, 'skip'); saved = structuredClone(A.update(saved)); assert.deepEqual(titles(saved), ['First', 'Run']); assert.equal(saved.chats[0][3][0][2], 'skip');
+  B.set(1, 0, 'skip'); saved = structuredClone(B.update(saved)); assert.deepEqual(saved.chats.map(c => c[3][0][2]), ['skip', 'skip']);
+  A.set(0, 0, null); saved = structuredClone(A.update(saved)); assert.deepEqual(saved.chats.map(c => c[3][0][2]), ['full', 'skip']); // taken back here, the other one stays
+  /* The first chat was deleted in another tab: a decision here does not bring it back, a file does */
+  const less = { ...saved, chats: saved.chats.slice(1) }; B.set(1, 0, null); assert.deepEqual(titles(B.update(less)), ['Run']);
+});
 test('what is saved does not hold the text that was left out', async () => { const E = M.engine(); await E.open([file(JSON.stringify(two), 'c.json')]); const s = JSON.stringify(E.save()); assert.match(s, /Bruno/); assert.doesNotMatch(s, /Take one free evening/); });
 test('a message sent twice is stored once', () => { const c = M.build(M.readChats([chatgpt('Twice', [['user', 'My bus leaves at 7.'], ['assistant', 'I will remember it.'], ['user', 'My bus leaves at 7.'], ['assistant', 'It leaves soon.']])])); assert.deepEqual(c.chats[0].messages.map(m => m.why), ['mine', 'all', 'again', 'all']); });
 const HILLS = 'The order is fine. ' + 'Green tea grows on hills and needs rain. '.repeat(40), TEA = M.build([1, 2, 3, 4].map(n => ({ id: 't' + n, title: 'Tea', at: '2026-01-0' + n, messages: [{ role: 'user', text: `My tea order number ${n} is late.` }, { role: 'assistant', text: HILLS }] })), () => 'full');
@@ -117,4 +127,10 @@ test('my messages go into the prompt before long replies', () => {
 test('a question for the words of the AI gets its replies first', () => assert.match(roles(M.pack(TEA, M.search(TEA, 'what did you say about my tea order?'), 600, true)), /^ua/));
 test('a prompt is never larger than asked for, and never empty', () => {
   for (const q of ['tea order', 'hills and rain']) for (const size of [20, 60, 200, 500, 1000]) { const found = M.pack(TEA, M.search(TEA, q), size), text = M.prompt(found, ''); assert.ok(roles(found)); assert.ok(M.tokens(text) - M.tokens(M.prompt([], '')) <= size + 2 * found.length, `${q} ${size} ${M.tokens(text)}`); }
+});
+test('a long reply that matches best gets at most half of the space', () => {
+  const T = M.build([{ id: 'x', title: 'Garden', at: null, messages: [{ role: 'user', text: 'How do I start?' }, { role: 'assistant', text: 'Saffron grows from a bulb. ' + 'Water it once a week and wait. '.repeat(200) }] },
+    ...[1, 2, 3].map(n => ({ id: 'y' + n, title: 'Food', at: null, messages: [{ role: 'user', text: `I bought saffron ${n} times and gave it to my mother and my sister for the wedding.` }, { role: 'assistant', text: 'Nice.' }] }))], () => 'full');
+  const hits = M.search(T, 'saffron bulb'), found = M.pack(T, hits, 400), long = found[0].lines.find(l => l.m.role === 'assistant');
+  assert.equal(found[0].chat.title, 'Garden'); assert.ok(long && long.text.startsWith('Saffron grows from a bulb.') && long.text.endsWith('…')); assert.ok(M.tokens(long.text) <= 200); assert.equal(roles(found).match(/u/g).length, 4);
 });

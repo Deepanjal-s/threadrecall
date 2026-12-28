@@ -115,9 +115,32 @@ const FILL = new Set('you u good so much very a lot that s it is the this right 
 const small = t => { if (t.length > 90) return false; const w = words(t); return w.length > 0 && w.every(x => POLITE.has(x) || ORDER.has(x) || FILL.has(x)); };
 /* "Thanks!" or "ok", but not "yes" or "continue": the reply to those can hold something new */
 const polite = t => { const w = words(t); return small(t) && w.some(x => POLITE.has(x)) && !w.some(x => ORDER.has(x)); };
-/* The questions at the end of a reply. Offers such as "Would you like a table?" ask nothing about the person. */
-const OFFER = /^["“”']|\b(?:i|me|my|would you like|do you want|want to|is there anything|any (?:\w+ )?questions|(?:assist|help) you|that sound|make sense|ready)\b/i;
-const questions = t => t.trim().split(/\s*\n\s*/).slice(-3).flatMap(l => l.replace(LIST, '$1').split(/(?<=[.!?])\s+/)).filter(s => s.endsWith('?') && count(s) <= 30 && !OFFER.test(s)).slice(-3).join(' ');
+/* A question of the AI that offers something or only keeps the chat going. A yes to it says nothing about the person. */
+const GO_ON = 'to (?:see|know|hear|try|start|begin|continue|proceed|explore|dive|read|add|discuss|talk|practi[cs]e|look|keep going|move on|do (?:it|this|that)|go (?:on|over|through|deeper|further)|learn (?:more|how|about))';
+const NOT_WHICH = String.raw`^(?!.*\b(?:what|which|who|where|when|how)\b[^,]*\b(?:would you like|do you want)\b)`; // "Which one would you like?" asks for a fact
+const OFFER = new RegExp([
+  String.raw`^["“”']|\b(?:shall|should|can|could|may|might|did|do|have|am) (?:i|we)\b(?! (?:call you|ask|know)\b)|\b(?:if|rather) i\b`,
+  String.raw`\b(?:like|want|need|prefer|let) (?:me|us)\b|\bhow about (?:i|we|an?|some)\b|\bwould (?:it|this|that|an?) (?:\w+ )*(?:help|helpful|useful)\b`,
+  String.raw`\b(?:is there (?:any|some)thing|anything else|any (?:\w+ )?questions|(?:that|this|it) sound|sounds? good|make sense)\b`,
+  String.raw`\bready(?: to go)?\?|\bready (?:${GO_ON}|for (?:the next|more|another|part|step))\b`,
+  String.raw`${NOT_WHICH}.*(?:\bwould you (?:\w+ )?like\b|\bwould you be interested\b|(?:\bdo you (?:\w+ )?|^|[,;:] |\bor )(?:want (?:an?|the|this|that|it|these|some|any|more|another|help|examples|details|tips|ideas|${GO_ON})|need (?:more|another|help))\b)`].join('|'), 'i');
+/* An offer without a question mark: after "Do you smoke? I can make a plan." a yes can mean the plan. But "If not, I can ..." depends
+   on the answer, so a plain yes still belongs to the question. "Yes please" does not. */
+const AFTER = /\b(?:i|we)(?: can| could| will| would|[’']ll|[’']d)\b|\blet me\b|\bif you(?:[’']d| would)? (?:like|want|wish|prefer)\b|\bwant me\b|\bwould you like\b/i, CONDITION = /^if (?!you(?:[’']d| would)? (?:like|want|wish|prefer)\b)/i, YES_NO = /^(?:yes|yeah|yep|yup|no|nope|sure|ok|okay|please|pls|plz)\b/i, AGREES = /\b(?:please|pls|plz|sure|ok|okay)\b/i;
+/* "Continue" and "next" ask for more and answer nothing */
+const REQUEST = /^(?:please|pls|plz)\W*$|^(?:(?:yes|yeah|yep|yup|no|nope|sure|ok|okay|please|pls|plz|and|now)\W+)*(?:(?:continue|proceed|carry on|keep going|go ahead|(?:tell|show|give) me|explain)\b|(?:next(?: (?:one|question|step|part|topic|page|section|point))?|(?:some |once |one )?more(?: (?:details|examples|info|information))?|again|go (?:on|for it)|do (?:it|that|so))\W*(?:please|pls|plz|thanks|thank you)?\W*$)/i;
+/* The last question of a reply and up to two before it, if a short answer can only belong to them */
+function questions(reply, answer = '') {
+  if (REQUEST.test(answer)) return '';
+  const lines = reply.trim().split(/\s*\n\s*/).map(l => l.replace(LIST, '$1')), asked = [], after = []; let from = lines.length;
+  for (let n = 0; from && n < 3;) if (!/^if\b(?!.*\?)/i.test(lines[--from])) n++; // the last three lines, and "If yes, ..." does not count
+  for (const s of lines.slice(from).flatMap(l => l.split(/(?<=[.!?])\s+/)).reverse()) {
+    if (!/[?？؟]/.test(s)) { if (!asked.length) after.push(s); continue; }
+    if (asked.length === 3 || !s.endsWith('?') || count(s) > 30 || OFFER.test(s)) break; // what stands before this question is not what the person answers
+    asked.unshift(s);
+  }
+  return YES_NO.test(answer) && after.some(s => AFTER.test(s) && (AGREES.test(answer) || !CONDITION.test(s))) ? '' : asked.join(' ');
+}
 const COMMON = new Set('a an the of to in on at for and or but is are was were be it its that this with as by from do does did has have had what which who when where how why can could would will about there they he she not no so if any some you your i my me we'.split(' '));
 const head = (t, n) => { const m = [...t.matchAll(/\S+/g)]; return m.length <= n ? t : t.slice(0, m[n - 1].index + m[n - 1][0].length) + '…'; };
 const LIST = /^(?:[-*•]|\d+[.)])\s+(.*)/;
@@ -140,7 +163,7 @@ function gist(t) {
 function decide(role, text, before = null) {
   const full = why => ({ how: 'full', why, kept: text }), skip = { how: 'skip', why: 'small', kept: '' };
   if (role === 'user') {
-    const q = before && before.role !== 'user' && !polite(text) && !text.endsWith('?') && count(text) <= SET.answer ? questions(before.text) : '';
+    const q = before && before.role !== 'user' && !polite(text) && !text.endsWith('?') && count(text) <= SET.answer ? questions(before.text, text) : '';
     if (q) return { how: 'full', why: 'answer', kept: `(${q}) ${text}` };
     if (small(text)) return skip;
     const kept = head(text, SET.mine);
@@ -217,15 +240,26 @@ const build = (chats, own) => { const df = sift(chats, own); return { chats, df,
 const WEAK = .3, STRONG = .6; // share of the best score: below the first a match is dropped, above the second it is shown first
 const terms = q => { const all = words(q), real = all.filter(w => !COMMON.has(w)); return new Set((real.length ? real : all).map(stem)); };
 function search(mem, question) {
-  const score = new Map(), n = mem.docs.length;
+  const score = new Map(), idfs = new Map(), n = mem.docs.length;
   for (const w of terms(question)) {
     const p = mem.post.get(w); if (!p) continue;
-    const idf = Math.log1p((n - p.length + .5) / (p.length + .5));
+    const idf = Math.log1p((n - p.length + .5) / (p.length + .5)); idfs.set(w, idf);
     for (const [i, f] of p) score.set(i, (score.get(i) || 0) + idf * f * 2.5 / (f + 1.5 * (.25 + .75 * mem.docs[i].len / mem.avg)));
   }
   let best = 0; for (const s of score.values()) best = Math.max(best, s);
   /* Entries that match much less than the best one only fill the prompt */
-  return [...score].filter(x => x[1] >= WEAK * best).sort((a, b) => b[1] - a[1] || b[0] - a[0]).map(([i, s]) => ({ ...mem.docs[i], score: s }));
+  const hits = [...score].filter(x => x[1] >= WEAK * best).sort((a, b) => b[1] - a[1] || b[0] - a[0]).map(([i, s]) => ({ ...mem.docs[i], score: s }));
+  if (hits.length) hits[0].top = strongest(mem, hits[0], idfs);
+  return hits;
+}
+/* The message of an entry that matches best, the one of the person if both do */
+function strongest(mem, hit, idfs) {
+  const points = x => {
+    const m = mem.chats[hit.chat].messages[x], all = [...words(m.kept), ...m.keys].map(stem), long = 1.5 * (.25 + .75 * all.length / mem.avg); let sum = 0;
+    for (const [w, idf] of idfs) { const f = all.filter(s => s === w).length; sum += idf * f * 2.5 / (f + long); }
+    return sum;
+  };
+  return hit.at.map(x => [x, points(x)]).reduce((a, b) => b[1] > a[1] ? b : a)[0];
 }
 /* "What did you recommend?" asks for the words of the AI: then the prompt gets the original reply. */
 const THEIRS = /\byour\s+(?:suggestion|recommendation|advice|answer|response|list)s?\b|\byou\s+(?:(?:previously|earlier)\s+)?(?:said|say|told|tell|mention(?:ed)?|recommend(?:ed)?|suggest(?:ed)?|gave|give|list(?:ed)?|provid(?:e|ed)|explain(?:ed)?)\b|\bremind me\b|\b(?:our|the|a) (?:previous|last|earlier|old|past) (?:\w+ )?(?:conversation|chat|discussion)s?\b|\bwe (?:finally |previously )?(?:discussed|talked|decided)\b/i;
@@ -234,21 +268,26 @@ const theirs = l => l.m.role !== 'user', said = l => (theirs(l) ? 'AI: ' : 'Me: 
 const label = (chat, m) => `[${(m.at || chat.at || 'no date').slice(0, 10)}, ${chat.title}]\n`;
 /* What goes into the prompt, each from the best match to the weakest while there is space: first the best match, then what
    the person said, then the replies of the AI. The person's messages are short and hold most of the facts, and one long
-   reply would push many of them out. open = the original replies of the three best matches go before all that. */
+   reply would push many of them out. If a long reply is itself the message that matches best, it gets at most half of the
+   space. open = the original replies of the three best matches go before all that. */
 function pack(mem, hits, budget = 1000, open = false) {
   const all = hits.map(hit => { const chat = mem.chats[hit.chat]; return { hit, chat, lines: hit.at.map(x => { const m = chat.messages[x]; return { m, x, text: open && m.role !== 'user' && m.text ? m.text : m.kept }; }) }; });
   const taken = new Set(), used = new Set(); let left = budget;
-  const add = (f, l, cut) => {
+  const add = (f, l, most = 0) => { // most = the space for a text that may be cut
     if (left < 8 || taken.has(l)) return;
-    const head = used.has(f) ? 0 : tokens(label(f.chat, f.lines[0].m)), room = left - head;
-    if (tokens(said(l)) > room) { if (!cut || room < 20) return; l.text = l.text.slice(0, room * 4 - 5).replace(/[\ud800-\udbff]$/, '') + '…'; }
+    const head = used.has(f) ? 0 : tokens(label(f.chat, f.lines[0].m)), room = (most ? Math.min(left, most) : left) - head;
+    if (tokens(said(l)) > room) { if (!most || room < 20) return; l.text = l.text.slice(0, room * 4 - 5).replace(/[\ud800-\udbff]$/, '') + '…'; }
     left -= head + tokens(said(l)); taken.add(l); used.add(f);
   };
-  for (const f of all.slice(0, 1)) for (const l of f.lines) if (open || !theirs(l) || tokens(l.text) <= budget / 3) add(f, l, true);
+  for (const f of all.slice(0, 1)) {
+    const long = l => !open && theirs(l) && tokens(l.text) > budget / 3, top = f.lines.find(l => l.x === f.hit.top && long(l));
+    if (top) add(f, top, Math.floor(budget / 2));
+    for (const l of f.lines) if (!long(l)) add(f, l, budget);
+  }
   if (open) for (const f of all.slice(1, 3)) for (const l of f.lines) if (theirs(l)) add(f, l);
   for (const f of all) for (const l of f.lines) if (!theirs(l)) add(f, l);
   for (const f of all) for (const l of f.lines) if (theirs(l)) add(f, l);
-  if (!taken.size) for (const f of all.slice(0, 1)) for (const l of f.lines) add(f, l, true);
+  if (!taken.size) for (const f of all.slice(0, 1)) for (const l of f.lines) add(f, l, budget);
   return all.filter(f => used.has(f)).map(f => ({ ...f, lines: f.lines.filter(l => taken.has(l)) }));
 }
 function prompt(found, question) {
@@ -272,11 +311,13 @@ function lit(text, ask) {
   if (p < text.length) out.push([text.slice(p), 0]); return out;
 }
 function engine() {
-  let mem, choice = {}, file = '', own = false;
+  let mem, choice = {}, changed = {}, file = '', own = false; // changed = decisions that are not saved yet, null = taken back
   const full = c => !bare(c), chosen = (c, i) => { for (const _ in choice) return choice[ident(c, i)]; };
   const view = () => ({ name: file, own, full: mem.chats.every(full), sum: mem.sum, chats: mem.chats.map(c => ({ title: c.title, at: c.at, messages: c.messages.map(m => ({ me: m.role === 'user', how: m.how, size: m.size, stored: Math.min(m.size, stored(m)), at: m.at || c.at })) })) });
   const last = c => c.messages.reduce((t, m) => m.at && m.at > t ? m.at : t, c.at || '');
-  /* Adds chats to those that are here. Of two versions of one chat the newer one stays. */
+  /* Is the chat here (a) better than the saved one (b)? If they are equally old, only when its text is here. */
+  const better = (a, b) => last(a) > last(b) || last(a) === last(b) && full(a);
+  /* Adds chats to those that are here */
   function join(fresh) {
     const all = new Map((own ? mem.chats : []).map(c => [c.id, c])), news = { added: 0, changed: 0 };
     for (const c of fresh) {
@@ -286,18 +327,36 @@ function engine() {
     }
     own = true; mem = build([...all.values()].sort(old), chosen); return { ...view(), news };
   }
+  /* What stays in the browser: only what is stored, not the export */
+  const write = (name, choice, chats) => ({ v: 2, name, choice, chats: chats.map(c => [c.id, c.title, c.at, c.messages.map(m => [m.role === 'user' ? 1 : 0, m.at, m.how, m.why, m.size, m.kept, m.keys])]) });
+  const read = r => r.chats.map(([id, title, at, ms]) => ({ id, title, at, messages: ms.map(([me, at, how, why, size, kept, keys]) => ({ role: me ? 'user' : 'assistant', at, how, why: why === 'topic' ? 'mine' : why, size, kept, keys })) }));
+  /* Another tab can have saved something since this one read it. Its chats and decisions join those that are here. */
+  function add(saved) {
+    const here = new Map((own ? mem.chats : []).map(c => [c.id, c]));
+    choice = { ...(own ? choice : {}), ...saved.choice, ...changed };
+    return join(read(saved).filter(c => !here.has(c.id) || !better(here.get(c.id), c)));
+  }
   return {
-    sample(chats) { choice = {}; own = false; file = ''; mem = build(structuredClone(chats)); return view(); },
-    async open(files, say = () => {}) { const chats = await readFiles(files, say); say(`Marking what to store in ${chats.length} chats`); if (!own) choice = {}; file = files.map(f => f.name).join(', '); return join(chats); },
-    /* What stays in the browser: only what is stored, not the export */
-    save: () => ({ v: 2, name: file, choice, chats: mem.chats.map(c => [c.id, c.title, c.at, c.messages.map(m => [m.role === 'user' ? 1 : 0, m.at, m.how, m.why, m.size, m.kept, m.keys])]) }),
-    restore(r) {
-      const chats = r.chats.map(([id, title, at, ms]) => ({ id, title, at, messages: ms.map(([me, at, how, why, size, kept, keys]) => ({ role: me ? 'user' : 'assistant', at, how, why: why === 'topic' ? 'mine' : why, size, kept, keys })) }));
-      choice = r.choice || {}; file = r.name; own = true; mem = build(chats, chosen); return view();
+    sample(chats) { choice = {}; changed = {}; own = false; file = ''; mem = build(structuredClone(chats)); return view(); },
+    /* saved = what is saved in the browser now, if this will be saved too */
+    async open(files, saved = null, say = () => {}) {
+      const chats = await readFiles(files, say); say(`Marking what to store in ${chats.length} chats`); if (!own) { choice = {}; changed = {}; }; if (saved) add(saved);
+      file = files.map(f => f.name).join(', '); return join(chats);
     },
+    add,
+    /* Everything that is here, or nothing if these are only the example chats */
+    save() { if (!own) return null; changed = {}; return write(file, choice, mem.chats); },
+    /* The saved memory with the decisions made here. It gets no chat that is not in it: the person can have deleted it in another tab. */
+    update(saved) {
+      if (!own) return null;
+      const now = { ...saved.choice, ...changed }, news = Object.keys(now).some(k => (now[k] || null) !== (choice[k] || null)), here = new Map(mem.chats.map(c => [c.id, c]));
+      choice = { ...choice, ...now }; changed = {}; if (news) mem = build(mem.chats, chosen);
+      return write(saved.name, now, read(saved).map(c => here.has(c.id) && better(here.get(c.id), c) ? here.get(c.id) : c));
+    },
+    restore(r) { choice = r.choice || {}; changed = {}; file = r.name; own = true; mem = build(read(r), chosen); return view(); },
     chat: i => ({ title: mem.chats[i].title, at: mem.chats[i].at, full: full(mem.chats[i]), messages: mem.chats[i].messages.map(m => ({ me: m.role === 'user', how: m.how, why: m.why, size: m.size, stored: Math.min(m.size, stored(m)), parts: pieces(m) })) }),
     set(i, j, how) {
-      const c = mem.chats[i]; if (bare(c)) return view(); const key = ident(c, j); if (how) choice[key] = how; else delete choice[key];
+      const c = mem.chats[i]; if (bare(c)) return view(); const key = ident(c, j); choice[key] = changed[key] = how || null;
       mark(c, j, how, mem.df); mem = { ...mem, sum: total(mem.chats), ...index(mem.chats) }; return view();
     },
     ask(q, budget = 1000) {

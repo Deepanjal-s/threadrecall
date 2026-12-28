@@ -24,11 +24,40 @@ _POLITE = frozenset(
 _ORDER = frozenset("yes yeah yep yup no nope sure continue go on ahead more next again please pls plz".split())
 _SMALL_TALK = _POLITE | _ORDER | frozenset(
     "you u good so much very a lot that s it is the this right correct exactly done re".split())
-# Offers such as "Would you like a table?" ask nothing about the person.
+# A question of the AI that offers something or only keeps the chat going. A yes to it says nothing about the person.
+_GO_ON = (
+    r"to (?:see|know|hear|try|start|begin|continue|proceed|explore|dive|read|add|discuss|talk|practi[cs]e|look"
+    r"|keep going|move on|do (?:it|this|that)|go (?:on|over|through|deeper|further)|learn (?:more|how|about))")
 _OFFER = re.compile(
-    r"^[\"“”']|\b(?:i|me|my|would you like|do you want|want to|is there anything|any (?:\w+ )?questions"
-    r"|(?:assist|help) you|that sound|make sense|ready)\b", re.I | re.A)
-_LIST_ITEM = re.compile(r"(?:[-*•]|\d+[.)])\s+(.*)", re.A)
+    r"^[\"“”']|\b(?:shall|should|can|could|may|might|did|do|have|am) (?:i|we)\b(?! (?:call you|ask|know)\b)"
+    r"|\b(?:if|rather) i\b|\b(?:like|want|need|prefer|let) (?:me|us)\b|\bhow about (?:i|we|an?|some)\b"
+    r"|\bwould (?:it|this|that|an?) (?:\w+ )*(?:help|helpful|useful)\b"
+    r"|\b(?:is there (?:any|some)thing|anything else|any (?:\w+ )?questions|(?:that|this|it) sound|sounds? good"
+    r"|make sense)\b"
+    rf"|\bready(?: to go)?\?|\bready (?:{_GO_ON}|for (?:the next|more|another|part|step))\b"
+    # "Which one would you like?" asks for a fact
+    r"|^(?!.*\b(?:what|which|who|where|when|how)\b[^,]*\b(?:would you like|do you want)\b)"
+    r".*(?:\bwould you (?:\w+ )?like\b|\bwould you be interested\b|(?:\bdo you (?:\w+ )?|^|[,;:] |\bor )"
+    r"(?:want (?:an?|the|this|that|it|these|some|any|more|another|help|examples|details|tips|ideas"
+    rf"|{_GO_ON})|need (?:more|another|help))\b)", re.I | re.A)
+# An offer without a question mark. After "Do you smoke? I can make a plan." a yes can mean the plan.
+_OFFER_AFTER = re.compile(
+    r"\b(?:i|we)(?: can| could| will| would|[’']ll|[’']d)\b|\blet me\b|\bif you(?:[’']d| would)? (?:like|want"
+    r"|wish|prefer)\b|\bwant me\b|\bwould you like\b", re.I | re.A)
+# "If not, I can ..." depends on the answer, so a plain yes still belongs to the question. "Yes please" does not.
+_CONDITION = re.compile(r"^if (?!you(?:[’']d| would)? (?:like|want|wish|prefer)\b)", re.I | re.A)
+_YES_OR_NO = re.compile(r"^(?:yes|yeah|yep|yup|no|nope|sure|ok|okay|please|pls|plz)\b", re.I | re.A)
+_AGREES = re.compile(r"\b(?:please|pls|plz|sure|ok|okay)\b", re.I | re.A)
+# "Continue" and "next" ask for more and answer nothing.
+_REQUEST = re.compile(
+    r"^(?:please|pls|plz)\W*$|^(?:(?:yes|yeah|yep|yup|no|nope|sure|ok|okay|please|pls|plz|and"
+    r"|now)\W+)*(?:(?:continue|proceed|carry on|keep going|go ahead|(?:tell|show|give) me|explain)\b"
+    r"|(?:next(?: (?:one|question|step|part|topic|page|section|point))?|(?:some |once |one )?more(?: (?:details"
+    r"|examples|info|information))?|again|go (?:on|for it)|do (?:it|that|so))"
+    r"\W*(?:please|pls|plz|thanks|thank you)?\W*$)", re.I | re.A)
+_IF_LINE = re.compile(r"if\b(?!.*\?)", re.I | re.A)
+_QUESTION_MARK = re.compile(r"[?？؟]")
+_LIST_ITEM = re.compile(r"^(?:[-*•]|[0-9]+[.)])\s+(.*)")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _SUFFIXES = ("ingly", "edly", "ing", "ed", "es", "s", "ly")
 
@@ -83,12 +112,28 @@ def _is_polite(text: str) -> bool:
     return _is_small_talk(text) and not _POLITE.isdisjoint(words) and _ORDER.isdisjoint(words)
 
 
-def _questions(reply: str) -> str:
-    """The questions about the person at the end of a reply."""
-    lines = re.split(r"\s*\n\s*", reply.strip())[-3:]
-    sentences = [part for line in lines for part in _SENTENCE_END.split(_LIST_ITEM.sub(r"\1", line, count=1))]
-    return " ".join([
-        part for part in sentences if part.endswith("?") and _count(part) <= 30 and not _OFFER.search(part)][-3:])
+def _questions(reply: str, answer: str) -> str:
+    """The last question of a reply and up to two before it, if a short answer can only belong to them."""
+    if _REQUEST.search(answer):
+        return ""
+    lines = [_LIST_ITEM.sub(r"\1", line) for line in re.split(r"\s*\n\s*", reply.strip())]
+    start, counted = len(lines), 0
+    while start and counted < 3:  # the last three lines, and "If yes, ..." does not count
+        start -= 1
+        counted += not _IF_LINE.match(lines[start])
+    asked, after = [], []
+    for part in reversed([part for line in lines[start:] for part in _SENTENCE_END.split(line)]):
+        if not _QUESTION_MARK.search(part):
+            if not asked:
+                after.append(part)
+        elif len(asked) == 3 or not part.endswith("?") or _count(part) > 30 or _OFFER.search(part):
+            break  # what stands before this question is not what the person answers
+        else:
+            asked.insert(0, part)
+    if _YES_OR_NO.search(answer) and any(
+            _OFFER_AFTER.search(part) and (_AGREES.search(answer) or not _CONDITION.search(part)) for part in after):
+        return ""
+    return " ".join(asked)
 
 
 def outline(text: str) -> str:
@@ -120,7 +165,7 @@ def decide(role: str, text: str, before: tuple[str, str] | None = None) -> Decis
     if role == "user":
         if role_before not in ("", "user") and _count(text) <= _ANSWER_WORDS and not text.endswith("?") \
                 and not _is_polite(text):
-            questions = _questions(text_before)
+            questions = _questions(text_before, text)
             if questions:
                 return Decision(FULL, "short answer", f"({questions}) {text}")
         if _is_small_talk(text):

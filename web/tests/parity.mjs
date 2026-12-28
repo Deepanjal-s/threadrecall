@@ -17,6 +17,20 @@ const HARD = [
   [['user', many(399, i => `a${i}`) + ' end'], ['user', many(400, i => `b${i}`) + ' end'], ['assistant', many(25, i => `c${i}`)], ['assistant', many(26, i => `d${i}`)], ['user', 'one two three four five six seven eight nine ten'], ['assistant', 'How long is it? And how wide?'], ['user', 'one two three four five six seven eight nine ten'], ['assistant', 'How long is it? And how wide?'], ['user', 'one two three four five six seven eight nine ten eleven']],
   [['user', 'naïve café résumé Zürich I_am_here e\u0301tude'], ['assistant', '\n\n  \n'], ['assistant', '一二三 四五六。 これは長い文章です。\n- 項目その一は 六つ の 単語 より 長い です よ ね']],
 ];
-const chats = [...HARD, ...SAMPLE.map(c => c.messages.map(m => [m.role, m.text]))], mem = M.build(chats.map((c, i) => ({ id: String(i), title: '', at: null, messages: c.map(([role, text]) => ({ role, text })) })));
+/* A reply of the AI and a short answer. The answer is stored with the question only if it can belong to nothing else. */
+const JOIN = [
+  ['Before I suggest a recipe, are you allergic to any nuts?', 'Yes'], ['Can you tell me if you have diabetes?', 'yes'], ['Tell me, do you smoke?', 'no'], ['Do you want children?', 'Yes'], ['Do you want vegetarian food on the train?', 'yes please'],
+  ['Are you ready to move to Pune for the job?', 'yes'], ['Can I ask if you smoke?', 'no'], ['What should I call you?', 'Asha'], ['Is this for my records or for yours?', 'for mine'], ['Do you want to move abroad?', 'no'], ['What would you like to drink in the morning?', 'tea'],
+  ['Are you under 18 (or over 65) and alone at home?', 'yes'], ['Would you like a table? Do you smoke?', 'no'], ['Do you run more or less than 5 km?', 'more than 5'], ['When is the exam?', 'next week'],
+  ['Do you have diabetes?\nIf yes, eat less sugar.\nIf no, eat what you like.\nAsk a doctor if you are not sure.', 'yes'], ['Do you have diabetes? If not, I can add a dessert.', 'yes'], ['Do you smoke? Do you drink? Do you sleep well? Do you run?', 'no'], ['Which knee hurts? I can then say more.', 'the left'],
+];
+const APART = [
+  ['Do you have diabetes? If not, I can add a dessert. Would you like me to do that?', 'Yes please'], ['Are you pregnant? If not, would you like the stronger tablet?', 'yes'], ['Do you have diabetes? If not, I can add a dessert.', 'yes please'], ['Do you smoke? I can make a plan for you.', 'yes'], ['Do you smoke? Let me know if you want a plan.', 'yes'],
+  ...['Do you want me to add a list?', 'Shall I go on?', 'Should I add a list?', 'Can I show you a list?', 'Want me to add a list?', 'Want to see a list?', 'Do you want a list?', 'Do you want to see a list?', 'Would you still like a list?', 'Would it help if I add a list?', 'Now that you know how it works, would you like a list?', 'Are you ready to start?', 'Ready?', 'Is there anything else?', 'Does that sound good?', 'Would you like a list? 😊', '(Would you like a list?)', '“Is it red?”', `Do you know ${many(30, i => 'word' + i)}?`].map(q => ['Do you smoke? ' + q, 'yes']),
+  ['Do you smoke?\nI ask for the plan.\nIt will be short.\nTake your time.', 'yes'], ...['continue', 'next', 'more', 'go on', 'Yes, go on', 'ok next', 'go ahead', 'continue please', 'keep going', 'next question', 'tell me more', 'do it', 'please'].map(t => ['Do you smoke?', t]),
+];
+const chats = [...HARD, ...[...JOIN, ...APART].map(([q, a]) => [['assistant', q], ['user', a]]), ...SAMPLE.map(c => c.messages.map(m => [m.role, m.text]))], mem = M.build(chats.map((c, i) => ({ id: String(i), title: '', at: null, messages: c.map(([role, text]) => ({ role, text })) })));
+const at = n => mem.chats[HARD.length + n].messages[1];
+for (const [n, [q, a]] of [...JOIN, ...APART].entries()) if (at(n).kept.endsWith(`?) ${a}`) !== n < JOIN.length) { console.error(`Wrong: ${q} ${a} -> ${at(n).kept}`); process.exitCode = 1; }
 const text = '[\n' + mem.chats.map(c => '[\n' + c.messages.map(m => '  ' + JSON.stringify({ role: m.role, text: m.text, how: m.how, kept: m.kept, keywords: m.keys })).join(',\n') + '\n]').join(',\n') + '\n]\n';
 if (process.argv.includes('--check')) { if (readFileSync(file, 'utf8') !== text) { console.error('tests/data/sift.json is old. Run: node web/tests/parity.mjs'); process.exit(1); } } else writeFileSync(file, text);
