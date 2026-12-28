@@ -86,7 +86,7 @@ const parts = {
   await js("document.getElementById('delete').click(); document.getElementById('yes').click()"); await until(`${T('say')}.startsWith('Deleted')`); await file();
  },
  async tabs() {
-  const a = sock, b = await attach(await (await fetch(`http://127.0.0.1:${new URL(ws).port}/json/new?about:blank`, { method: 'PUT' })).json()), names = () => js("new Promise(ok => { const o = indexedDB.open('threadrecall', 1); o.onsuccess = () => { const r = o.result.transaction('kv').objectStore('kv').get('memory'); r.onsuccess = () => { o.result.close(); ok(r.result ? r.result.chats.map(c => c[1]).join() : ''); }; }; })");
+  const a = sock, second = await (await fetch(`http://127.0.0.1:${new URL(ws).port}/json/new?about:blank`, { method: 'PUT' })).json(), b = await attach(second), names = () => js("new Promise(ok => { const o = indexedDB.open('threadrecall', 1); o.onsuccess = () => { const r = o.result.transaction('kv').objectStore('kv').get('memory'); r.onsuccess = () => { o.result.close(); ok(r.result ? r.result.chats.map(c => c[1]).join() : ''); }; }; })");
   const gpt = zip({ 'conversations.json': JSON.stringify([chatgpt('Train', [['user', 'My train to Kochi is on 14 March.'], ['assistant', LONG]], '2026-02-20')]) }), run = (name, day) => zip({ 'conversations.json': JSON.stringify([claude(name, [['human', 'I run 5 km.'], ['assistant', LONG]], day)]) });
   sock = b; for (const m of ['Page', 'Runtime', 'Network', 'DOM']) await cdp(m + '.enable'); await go(); sock = a; await go();
   await give('gpt.zip', gpt); await until(DONE); sock = b; await give('claude.zip', run('Run', '2026-03-01')); await until(DONE);
@@ -96,7 +96,7 @@ const parts = {
   await js("document.getElementById('delete').click(); document.getElementById('yes').click()"); await until(`${T('say')}.startsWith('Deleted')`); sock = b; await js("document.getElementById('c1').open = true"); await until("document.querySelector('#c1 [data-set=skip]')"); await js("document.querySelector('#c1 [data-set=skip]').click()"); await until("document.querySelector('#c1 .y').textContent.startsWith('You decided')"); await nap(500);
   ok('a decision in the other tab does not bring deleted chats back', await names() === '', await names());
   await go(); sock = a; await go(); await give('gpt.zip', gpt); sock = b; await give('claude.zip', run('Walk', '2026-04-01')); await until(DONE); sock = a; await until(DONE); ok('two files opened at the same moment are both saved', await names() === 'Train,Walk', await names());
-  b.close();
+  b.close(); await fetch(`http://127.0.0.1:${new URL(ws).port}/json/close/${second.id}`); await cdp('Page.bringToFront'); await js("document.getElementById('delete').click(); document.getElementById('yes').click()"); await until(`${T('say')}.startsWith('Deleted')`); ok('and the next test starts empty', await names() === '', await names());
  },
  async old() {
   for (const [name, code] of [['throws', "window.Worker = class { constructor() { throw new Error('no'); } }"], ['fails later', "window.Worker = class { constructor() { setTimeout(() => this.onerror(new Event('error', { cancelable: true })), 30); } postMessage() {} }"]]) {
